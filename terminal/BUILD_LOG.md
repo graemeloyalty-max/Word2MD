@@ -441,3 +441,32 @@ volatility surface on free options data. **Cost:** nothing new.
 - Option payoffs vs hand calculations (long/short call, spreads, straddle, covered call, iron condor defined risk), value-today convergence,
   net Greeks; accretion/dilution hand calculations, breakeven synergies giving exactly zero accretion; insider classification and netting;
   networks on demo data; no overlapping shared holders; alternatives correlation and weekday handling.
+
+---
+
+## Phase 6, batch B (part 1): prediction markets and paper trading (30 Nov 2026)
+
+### Step 1: Connections
+- You allowed the Polymarket domains and saved an Alpaca network secret (both paper hosts, headers `APCA-API-KEY-ID` and
+  `APCA-API-SECRET-KEY`). The secret's configuration checks out, but **Alpaca still answers "unauthorized" several minutes later**, so the
+  key values are the likely problem (most often: live-account keys instead of paper-account keys). The Alpaca part is built and tested
+  on sample responses; the live check is pending new keys.
+
+### Step 2: Prediction markets (`gterm/data/polymarket.py`, `pages/18_Prediction_Markets.py`)
+- Read-only Polymarket APIs: events/markets (gamma-api) and probability history (clob). Lists that arrive as JSON strings are decoded;
+  closed markets are skipped; multi-outcome events (e.g. the Fed decision) show every outcome.
+- Default "busiest" events turned out to be esports betting, so the page filters by topic (Fed & rates, economy, geopolitics,
+  elections, crypto, finance…) plus a title search.
+- Live: "Fed Decision in December?" prices a 25 bp *increase* at 95.5% (up from ~70% early November), $4.4m liquidity.
+- Display bug: the probability column showed "1.0%" for 0.955 (the format string assumed a percentage); fixed with Streamlit's percent format.
+
+### Step 3: Paper trading (`gterm/data/alpaca.py`, `pages/19_Paper_Trading.py`)
+- Paper endpoint only; the code refuses any non-paper Alpaca host. Account, positions, orders, an order ticket (shares or dollars,
+  market or limit), cancel, a strategy runner that turns a Quant Lab strategy's latest weights into rebalancing orders (sells first,
+  closes dropped names), a trade chart with buy/sell markers at fill prices, and top-of-book quotes.
+- Every order is previewed and needs a confirm button.
+- Market depth: the free IEX feed has top of book only, so a level-2 view isn't built; the page says so.
+
+### Tests: 169 passing (8 new)
+- Polymarket parsing (sorting outcomes, skipping closed markets, bad numbers), history parsing; Alpaca missing keys, refusal of the live
+  host, order validation, position/order parsing, rebalancing order logic.

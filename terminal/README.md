@@ -11,7 +11,7 @@ in Python and Streamlit. No Fincept Terminal code is used.
 cd terminal
 pip install -r requirements.txt
 streamlit run Home.py        # opens http://localhost:8501
-python -m pytest -q          # 161 tests
+python -m pytest -q          # 169 tests
 ```
 
 You can also use GitHub Codespaces: open the repo in a Codespace and the app installs and starts by itself (`.devcontainer/`).
@@ -51,6 +51,8 @@ terminal/
     15_Mergers_and_Acquisitions.py
     16_Ownership.py
     17_Alternatives.py
+    18_Prediction_Markets.py
+    19_Paper_Trading.py
   gterm/
     data/base.py             the DataSource interface every source implements
     data/yfinance_source.py  yfinance adapter
@@ -80,6 +82,8 @@ terminal/
     analysis/ma.py           accretion/dilution, deal multiples
     analysis/ownership.py    insider activity, ownership networks
     analysis/alternatives.py crypto, commodities, REITs, bonds
+    data/polymarket.py       prediction market odds (read-only)
+    data/alpaca.py           paper trading (practice account only)
     components/flow/         drag-and-drop canvas (bundled Drawflow, MIT)
     core/portfolio_loader.py prices + FX + profiles for a portfolio
     analysis/dcf.py          DCF, sensitivity grid, reverse DCF
@@ -257,6 +261,13 @@ Mostly US coverage.
 
 **Alternatives.** Crypto, commodity futures, REITs (US/Europe/SA) and bond ETFs in your base currency, with returns, volatility, worst
 fall and correlation with world equities (does it diversify?), plus US Treasury yields. Futures series jump at contract rolls.
+
+**Prediction markets.** Polymarket odds by topic (Fed, economy, geopolitics, elections, crypto…), every outcome of a
+multi-outcome question, and probability history. Read-only. Prices are crowd odds, not forecasts; check liquidity.
+
+**Paper trading.** Alpaca's free practice account: positions, an order ticket, a strategy runner that rebalances to a Quant Lab
+strategy's weights, and a trade chart. Paper endpoint only, and every order needs your confirmation. Needs `ALPACA_API_KEY` and
+`ALPACA_SECRET_KEY` from the **paper** dashboard.
 
 ## Phase plan
 
