@@ -149,5 +149,5 @@ with t_book:
             st.caption(f"Spread {q['ask'] - q['bid']:.4f} ({(q['ask'] - q['bid']) / q['ask']:.3%}) · [{q['source']}, {q['time']}]")
     except al.AlpacaError as exc:
         st.error(str(exc))
-    st.caption("This is top of book from the IEX exchange only. A full depth-of-book (level 2) view needs a paid market-data feed or a "
+    st.caption("Outside market hours the spread can look very wide. This is top of book from the IEX exchange only. A full depth-of-book (level 2) view needs a paid market-data feed or a "
                "connected broker that supplies it, so it isn't built on the free plan.")

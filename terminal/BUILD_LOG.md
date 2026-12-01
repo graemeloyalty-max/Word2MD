@@ -449,8 +449,7 @@ volatility surface on free options data. **Cost:** nothing new.
 ### Step 1: Connections
 - You allowed the Polymarket domains and saved an Alpaca network secret (both paper hosts, headers `APCA-API-KEY-ID` and
   `APCA-API-SECRET-KEY`). The secret's configuration checks out, but **Alpaca still answers "unauthorized" several minutes later**, so the
-  key values are the likely problem (most often: live-account keys instead of paper-account keys). The Alpaca part is built and tested
-  on sample responses; the live check is pending new keys.
+  key values were the problem. After you regenerated the keys on the *paper* dashboard it worked (Step 4).
 
 ### Step 2: Prediction markets (`gterm/data/polymarket.py`, `pages/18_Prediction_Markets.py`)
 - Read-only Polymarket APIs: events/markets (gamma-api) and probability history (clob). Lists that arrive as JSON strings are decoded;
@@ -466,6 +465,14 @@ volatility surface on free options data. **Cost:** nothing new.
   closes dropped names), a trade chart with buy/sell markers at fill prices, and top-of-book quotes.
 - Every order is previewed and needs a confirm button.
 - Market depth: the free IEX feed has top of book only, so a level-2 view isn't built; the page says so.
+
+### Step 4: Alpaca live test (after you regenerated the paper keys)
+- Account PA3DPN4TF active with $100,000 practice cash; positions, IEX quotes and 20 daily bars all returned.
+- Order handling tested without changing the portfolio: a limit buy of 1 AAPL at $1 (can't fill) was **accepted**, listed as open,
+  then **cancelled**; no open orders were left.
+- Browser: the Paper Trading page showed the account; the strategy tab (momentum, 6-month lookback, top 4) proposed AAPL, MSFT, XOM and KO
+  at 22.5% each and previewed 4 orders. The confirm button was deliberately not pressed.
+- Note: outside market hours the free IEX quote can show a very wide bid/ask (e.g. $341 / $370 for Apple); during trading it narrows.
 
 ### Tests: 169 passing (8 new)
 - Polymarket parsing (sorting outcomes, skipping closed markets, bad numbers), history parsing; Alpaca missing keys, refusal of the live
