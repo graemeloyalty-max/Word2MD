@@ -1,9 +1,11 @@
+import json
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
 from gterm import ui
-from gterm.core import config
+from gterm.core import audit, config
 from gterm.data import alpaca as al
 from gterm.data import registry
 from gterm.data.base import DataSourceError
@@ -47,11 +49,15 @@ def preview_and_confirm(orders_, key):
         st.success("Nothing to do: already on target.")
         return
     st.dataframe(pd.DataFrame([o.body() for o in orders_]), use_container_width=True, hide_index=True)
+    if not ui.is_admin():
+        st.caption("🔒 Sending orders needs an admin account.")
+        return
     if st.button(f"✅ Confirm and send {len(orders_)} order(s) to the paper account", type="primary", key=key):
         sent, failed = 0, []
         for o in orders_:
             try:
                 al.submit(o)
+                audit.log("order.submit", json.dumps(o.body()))
                 sent += 1
             except al.AlpacaError as exc:
                 failed.append(f"{o.symbol}: {exc}")
@@ -117,8 +123,9 @@ with t_orders:
         open_ = od[od["status"].isin(["new", "accepted", "partially_filled", "pending_new"])]
         if not open_.empty:
             cid = st.selectbox("Cancel an open order", open_["id"], format_func=lambda i: f"{open_.set_index('id').loc[i, 'symbol']} {open_.set_index('id').loc[i, 'side']}")
-            if st.button("Cancel order"):
+            if st.button("Cancel order", disabled=not ui.is_admin()):
                 al.cancel(cid)
+                audit.log("order.cancel", cid)
                 st.rerun()
         filled = od[od["status"] == "filled"]
         if not filled.empty:

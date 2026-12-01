@@ -3,7 +3,7 @@
 A personal financial research terminal for global equity evaluation, written from scratch
 in Python and Streamlit. No Fincept Terminal code is used.
 
-**Status: Phase 6 in progress (batch A: derivatives, M&A, ownership, alternatives done).** See BUILD_LOG.md for how it was built. See [BUILD_LOG.md](BUILD_LOG.md) for how it was built, step by step.
+**Status: Phase 6 complete except maritime data (waiting on an aisstream.io key).** See BUILD_LOG.md for how it was built. See [BUILD_LOG.md](BUILD_LOG.md) for how it was built, step by step.
 
 ## Run it
 
@@ -11,7 +11,7 @@ in Python and Streamlit. No Fincept Terminal code is used.
 cd terminal
 pip install -r requirements.txt
 streamlit run Home.py        # opens http://localhost:8501
-python -m pytest -q          # 169 tests
+python -m pytest -q          # 192 tests
 ```
 
 You can also use GitHub Codespaces: open the repo in a Codespace and the app installs and starts by itself (`.devcontainer/`).
@@ -53,6 +53,10 @@ terminal/
     17_Alternatives.py
     18_Prediction_Markets.py
     19_Paper_Trading.py
+    20_Spreadsheet.py
+    21_Notes_and_Files.py
+    22_Access.py
+    23_Data_and_Export.py
   gterm/
     data/base.py             the DataSource interface every source implements
     data/yfinance_source.py  yfinance adapter
@@ -84,6 +88,12 @@ terminal/
     analysis/alternatives.py crypto, commodities, REITs, bonds
     data/polymarket.py       prediction market odds (read-only)
     data/alpaca.py           paper trading (practice account only)
+    sheet.py                 spreadsheet formula engine (allow-listed)
+    workspace.py             research notes and file store
+    custom_data.py           your own CSV/URL data sources
+    backup.py                workspace ZIP export
+    core/auth.py             local login, admin/viewer roles
+    core/audit.py            audit log
     components/flow/         drag-and-drop canvas (bundled Drawflow, MIT)
     core/portfolio_loader.py prices + FX + profiles for a portfolio
     analysis/dcf.py          DCF, sensitivity grid, reverse DCF
@@ -269,6 +279,26 @@ multi-outcome question, and probability history. Read-only. Prices are crowd odd
 strategy's weights, and a trade chart. Paper endpoint only, and every order needs your confirmation. Needs `ALPACA_API_KEY` and
 `ALPACA_SECRET_KEY` from the **paper** dashboard.
 
+## Phase 6 batch C, in plain English
+
+**Spreadsheet.** Excel-style cells and formulas (`=A1*B2`, `=SUM(C2:C6)`, `=IF(...)`) plus live-data functions:
+`PRICE`, `CHANGE`, `PE`, `EVEBITDA`, `MCAP`, `DCF`, `UPSIDE`, `QUALITY`, `FX`, `MACRO`, `RATE`… Formulas are checked against an
+allow-list, so a cell can't run arbitrary code. Circular references show `#CYCLE`. Export to CSV or Excel (values + formulas).
+
+**Notes & files.** Markdown research notes tagged by ticker, with search; a file store for annual reports and models (PDFs open in
+the page). File names are cleaned so uploads can't escape the store.
+
+**Data & export.** Map your own CSV file or CSV/JSON web address into a dated series (choose date and value columns, refresh interval);
+use it as `custom("name")` in the Code Editor or ask the AI (`get_custom_series`). Schedule `python -m gterm.custom_data --refresh`
+to refresh without opening the app. Import Alpaca paper positions into a portfolio. One-click workspace ZIP backup (API keys never
+included). Every chart's camera button saves a PNG without a watermark.
+
+**Access & audit.** Login is **off until you create the first admin**. Then every page asks for a password. Passwords are stored as
+salted scrypt hashes; 5 wrong attempts lock a username for 5 minutes. *Viewers* can browse and research but not change Settings or keys,
+run code, manage MCP servers or users, or send paper orders. An audit log records sign-ins, settings and key changes (names only),
+orders, code runs, MCP changes, user changes and deletions. Sessions live in the browser tab: a refresh asks you to sign in again.
+Forgot the only admin password? Delete `data/users.json` on the machine to switch login off.
+
 ## Phase plan
 
 1. **Foundation** ✅: shell, data layer, cache, Settings, quotes, charts, watchlists
@@ -276,4 +306,4 @@ strategy's weights, and a trade chart. Paper endpoint only, and every order need
 3. **Portfolio, macro, news and dashboard** ✅
 4. **Quant lab** ✅
 5. **AI research** ✅: Gemini/Groq chat, research team, reports, MCP, code editor, workflows (free keys)
-6. Everything else
+6. **Everything else** ✅ (maritime data pending an aisstream.io key)

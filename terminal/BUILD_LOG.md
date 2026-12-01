@@ -477,3 +477,50 @@ volatility surface on free options data. **Cost:** nothing new.
 ### Tests: 169 passing (8 new)
 - Polymarket parsing (sorting outcomes, skipping closed markets, bad numbers), history parsing; Alpaca missing keys, refusal of the live
   host, order validation, position/order parsing, rebalancing order logic.
+
+---
+
+## Phase 6, batch C: workspace tools, access and audit (1 Dec 2026)
+
+### Step 1: Spreadsheet (`gterm/sheet.py`, `pages/20_Spreadsheet.py`)
+- Formula engine: Excel syntax (cell refs, ranges, `<>`, `^`, `&`) is translated to a Python expression, **parsed and checked against an
+  allow-list of syntax and function names before running**, then evaluated with no built-ins. Recursive evaluation with memoisation;
+  circular references give `#CYCLE`; errors propagate ("depends on B1").
+- Live-data functions call the same tools as the AI (PRICE, CHANGE, PE, DCF, UPSIDE, QUALITY, FX, MACRO, RATE…), each fetched once per calculation.
+- Tests include five code-injection attempts (`__import__`, `open`, attribute access, lambdas, lists): all refused.
+- Live: the example valuation screen calculated 65 cells with 0 errors; its rule flagged SAP ("look closer": 46% DCF upside, quality 86.6).
+- Fix: empty cells showed "nan" (pandas turns empty cells in numeric columns into NaN); now blank.
+
+### Step 2: Notes and files (`gterm/workspace.py`, `pages/21_Notes_and_Files.py`)
+- Markdown notes with a JSON header line (title, tickers, timestamps), search and ticker filter, live preview.
+- File store with cleaned names (no folders or `..`), automatic "(2)" renaming, a 50 MB limit (Streamlit's upload limit set to match),
+  and previews for PDF, images, CSV, Excel and text.
+- **Bug found live:** `st.pdf` needs the optional `streamlit[pdf]` extra. Installed and added to requirements; if it's ever missing, the page
+  falls back to showing the PDF's text (pypdf) instead of crashing.
+
+### Step 3: Data mapping, broker import, export (`gterm/custom_data.py`, `gterm/backup.py`, `pages/23_Data_and_Export.py`)
+- Custom sources from an uploaded CSV (separator sniffed), a CSV URL or a JSON URL (dot path to the records; date-keyed objects also
+  accepted). The mapping validates columns and cleans "1,250.5" / "3.5%"; duplicate dates keep the latest; bad dates are dropped.
+- Refresh: lazy (when used and older than its interval), a "refresh due" button, and a scheduler-friendly command
+  `python -m gterm.custom_data --refresh`. If a refresh fails, the last good copy is used.
+- Custom data is available to the Code Editor (`custom("name")`) and the AI (`get_custom_series` tool).
+- Broker import: Alpaca paper positions become a portfolio (quantity + average cost).
+- Workspace ZIP: settings, watchlists/portfolios (database + CSVs), agents, MCP list, reports, notes, sheets, scripts, workflows, custom data,
+  files (optional), audit log. **Never `.env`**; users only if ticked. A test plants a fake key in `.env` and checks it's in no file in the ZIP.
+
+### Step 4: Access and audit (`gterm/core/auth.py`, `gterm/core/audit.py`, `pages/22_Access.py`)
+- Login is off until the first admin exists (the first account must be an admin). scrypt hashes with random salts, constant-time comparison,
+  equal work for unknown usernames, 5-failure / 5-minute lockout, minimum 10 characters, and the last admin can't be demoted or deleted.
+- `ui.page_setup` now runs a sign-in gate; Settings, Code Editor and MCP Connections are admin-only; viewers can't send or cancel paper orders.
+- Settings' API-key boxes used to re-save on every refresh (which would have flooded the audit log); they're now a form with one Save button
+  that clears afterwards.
+- Audit log (JSON lines): sign-ins/outs and failures, settings, key names (never values), cache clears, users, orders, code runs, MCP changes,
+  custom data, imports, exports, note/file changes.
+- Browser test on a separate app with a throwaway data folder: created an admin, added a viewer, signed out; signed out → sign-in page; wrong
+  password refused and logged; viewer signed in and was blocked from Settings ("needs an admin account"); no plaintext password in users.json.
+- **Limitation found:** sign-in lasts for the browser tab session. Sidebar navigation keeps you signed in, but a refresh or a directly opened
+  link asks again (Streamlit has no built-in cookie login). Documented on the Access page.
+
+### Tests: 192 passing (23 new)
+
+**Phase 6 status:** complete except maritime data, which waits on an aisstream.io key.

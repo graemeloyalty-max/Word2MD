@@ -1,10 +1,10 @@
 import streamlit as st
 
 from gterm import ui
-from gterm.core import cache, config
+from gterm.core import audit, cache, config
 from gterm.data import registry
 
-ui.page_setup("Settings", "⚙️")
+ui.page_setup("Settings", "⚙️", admin_only=True)
 settings = config.load_settings()
 
 st.subheader("Preferences")
@@ -28,6 +28,7 @@ sec_ua = st.text_input(
 if st.button("Save preferences", type="primary"):
     config.save_settings({"base_currency": base, "data_source": source, "sec_user_agent": sec_ua.strip()})
     registry._yfinance_reachable.cache_clear()
+    audit.log("settings.save", f"base={base}, source={source}")
     st.success("Saved.")
     st.rerun()
 st.caption(f"Active source right now: **{registry.active_source_name()}**")
@@ -39,18 +40,24 @@ st.markdown(
     "\"add your key in Settings\" until you add it here."
 )
 status = config.key_status()
-for name, (purpose, phase) in config.API_KEYS.items():
-    c1, c2, c3 = st.columns([2, 3, 1])
-    c1.markdown(f"`{name}`  \n<small>{purpose} · {phase}</small>", unsafe_allow_html=True)
-    val = c2.text_input(name, type="password", label_visibility="collapsed", placeholder="set" if status[name] else "not set")
-    c3.markdown("✅ set" if status[name] else "— not set")
-    if val:
-        config.set_api_key(name, val)
-        st.toast(f"Saved {name}")
+with st.form("api_keys", clear_on_submit=True):  # one save, then the boxes empty (keys are never shown again)
+    entered = {}
+    for name, (purpose, phase) in config.API_KEYS.items():
+        c1, c2, c3 = st.columns([2, 3, 1])
+        c1.markdown(f"`{name}`  \n<small>{purpose} · {phase}</small>", unsafe_allow_html=True)
+        entered[name] = c2.text_input(name, type="password", label_visibility="collapsed", placeholder="set" if status[name] else "not set")
+        c3.markdown("✅ set" if status[name] else "— not set")
+    if st.form_submit_button("Save keys"):
+        saved = [n for n, v in entered.items() if v.strip()]
+        for n in saved:
+            config.set_api_key(n, entered[n])
+            audit.log("apikey.set", n)  # the name only, never the value
+        st.success(f"Saved {', '.join(saved)}." if saved else "Nothing entered.")
 
 st.subheader("Local cache")
 s = cache.stats()
 st.write(f"{s['entries']} cached responses · {s['size_kb']} KB · prices kept 6 h, quotes 5 min")
 if st.button("Clear cache"):
     n = cache.clear()
+    audit.log("cache.clear", f"{n} entries")
     st.success(f"Removed {n} entries.")

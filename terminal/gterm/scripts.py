@@ -7,6 +7,7 @@ freeze the app) with a time limit. It starts with the terminal's tools already i
     quote("AAPL")               -> latest Quote (price, currency, source, ...)
     fundamentals("MSFT")        -> normalised statements: .statements["income"|"balance"|"cashflow"]
     to_ccy(series, "GBp", "ZAR") -> convert a price series at daily FX
+    custom("my_series")         -> one of your own data sources (Data & Export page), as a DataFrame
     registry, fx, indicators, dcf, multiples, quality, pa (portfolio), backtest, strategies, factors, metrics
     pd, np, go (plotly.graph_objects), px (plotly.express)
 
@@ -56,6 +57,11 @@ def quote(symbol):
 
 def fundamentals(symbol):
     return registry.fundamentals(symbol)
+
+
+def custom(name):
+    from gterm import custom_data
+    return custom_data.load(name)
 
 
 def to_ccy(series, from_ccy, to_ccy_):

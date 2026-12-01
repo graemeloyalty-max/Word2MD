@@ -4,8 +4,9 @@ import plotly.io as pio
 import streamlit as st
 
 from gterm import scripts, ui
+from gterm.core import audit
 
-ui.page_setup("Code Editor", "🧑‍💻")
+ui.page_setup("Code Editor", "🧑‍💻", admin_only=True)
 st.markdown("<style>textarea {font-family: ui-monospace, Menlo, Consolas, monospace !important; font-size: 0.85rem !important;}</style>",
             unsafe_allow_html=True)
 
@@ -40,6 +41,7 @@ with st.expander("What's available in scripts"):
 if run:
     with st.spinner(f"Running (limit {timeout}s)…"):
         res = scripts.run(code, int(timeout))
+    audit.log("script.run", f"{choice} · {len(code)} chars · exit {res.returncode}")
     if res.ok:
         st.success(f"Finished in {res.seconds:.1f}s")
     elif res.timed_out:

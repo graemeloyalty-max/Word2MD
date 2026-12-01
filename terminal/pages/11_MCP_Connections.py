@@ -5,9 +5,9 @@ import streamlit as st
 
 from gterm import ui
 from gterm.ai import mcp_client
-from gterm.core import config
+from gterm.core import audit, config
 
-ui.page_setup("MCP Connections", "🔌")
+ui.page_setup("MCP Connections", "🔌", admin_only=True)
 
 st.markdown("Connect **MCP servers** so the AI agents can use outside tools and data. Their tools appear in the AI Research "
             "chat and can be given to research-team specialists in the Agents tab, named `mcp__<server>__<tool>`.")
@@ -40,6 +40,7 @@ for i, s in enumerate(servers):
             except mcp_client.MCPError as exc:
                 st.error(f"Could not connect: {exc}")
         if c4.button("Remove", key=f"r{i}"):
+            audit.log("mcp.remove", s.name)
             servers.pop(i)
             mcp_client.save_servers(servers)
             st.rerun()
@@ -64,6 +65,7 @@ with st.form("add", clear_on_submit=True):
                                                       command=target.strip() if stdio else "", url="" if stdio else target.strip(),
                                                       env={k.strip(): v.strip() for k, v in env.items()}))
             mcp_client.save_servers(servers)
+            audit.log("mcp.add", f"{name.strip()} ({'stdio' if stdio else 'http'})")
             st.success(f"Added {name}. Press Test to check it.")
             st.rerun()
 

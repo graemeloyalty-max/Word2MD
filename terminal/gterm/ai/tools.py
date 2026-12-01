@@ -140,6 +140,20 @@ def search_news(query: str, max_items: int = 8) -> dict:
     return {"query": query, "articles": items, "source": "Google News", "as_of": _now()}
 
 
+def get_custom_series(name: str, last: int = 24) -> dict:
+    """One of your own data sources (Data & Export page), latest values."""
+    from .. import custom_data
+
+    try:
+        df = custom_data.load(name)
+    except custom_data.CustomDataError as exc:
+        return {"error": str(exc)}
+    tail = df.tail(last)
+    src = custom_data.get_source(name)
+    return {"name": name, "columns": list(df.columns), "values": {f"{d:%Y-%m-%d}": {c: _r(v) for c, v in row.items()} for d, row in tail.iterrows()},
+            "rows_total": len(df), "source": f"custom source '{name}' ({src.kind}: {src.location})", "as_of": src.last_refreshed or _now()}
+
+
 def _schema(props: dict, required: list) -> dict:
     return {"type": "object", "properties": props, "required": required}
 
@@ -164,6 +178,8 @@ TOOLS = {
                                      "source": {"type": "string", "enum": ["World Bank", "IMF"]}}, ["indicator", "country"])),
     "get_policy_rate": (get_policy_rate, "Latest central bank policy rate.",
                         _schema({"bank": {"type": "string", "enum": list(macro.POLICY_RATES)}}, ["bank"])),
+    "get_custom_series": (get_custom_series, "Latest values of one of the user's own data sources (named on the Data & Export page).",
+                          _schema({"name": {"type": "string"}, "last": {"type": "integer"}}, ["name"])),
     "search_news": (search_news, "Recent news headlines for a company, country or topic.",
                     _schema({"query": {"type": "string"}}, ["query"])),
 }
