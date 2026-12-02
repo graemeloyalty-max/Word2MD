@@ -554,3 +554,23 @@ You asked "what is the emerging market condition in South Africa currently like?
   codespace (no allow-list). Now that hint appears only when the Claude sandbox's proxy refuses a host; a website's own refusal says
   "The website refused the request"; 429 says rate-limited.
 - Verified from the sandbox: IMF (forecast to 2031), FRED, World Bank, ECB, SARB and Polymarket history all load. Tests: 196 passing.
+
+---
+
+## Maritime data: IMF PortWatch (2 Dec 2026)
+- **Why PortWatch:** aisstream.io (live ship positions) has closed sign-ups. The IMF's PortWatch is free, needs no key and gives
+  daily traffic counts, which suit an equity/macro terminal better than individual ship dots anyway.
+- **Data layer** `gterm/data/portwatch.py`: queries the IMF's ArcGIS feature services with paging (`exceededTransferLimit`).
+  Reference lists (chokepoints, ports, countries) cached 7 days, daily data 6 hours.
+  - The disruptions "view" service stopped in 2023, so the module uses the disruptions database service.
+  - **Speed fix:** asking for several ports in one query took ~125 s (the port table is huge); one request per port takes ~0.5–1 s.
+- **Analysis:** `summarise()` fills missing days with 0 (no report = no ships), then compares the last 7-day average with the 365 days
+  before it and with the same week last year; `flag()` labels severe drop (≤ −50%), below normal (≤ −20%), above normal (≥ +20%).
+- **Page** `pages/24_Maritime.py`: Chokepoints (map, table, flags, trend chart by vessel type), Ports (country picker, default
+  South Africa), Disruptions (map + table). Every view shows source, data-to date and retrieval time.
+- **AI tool** `get_shipping_traffic(location)`: matches a chokepoint or port name; added to the Macro specialist.
+- **Live check (data to 29 Nov 2026):** Strait of Hormuz 1.7 ships/day vs 21.2 a year (−92%; tankers −96%), Kerch −94%, Bering −65%,
+  Suez +2%, Cape of Good Hope −20%. South Africa: Durban −16%, Richards Bay −12%, Port Elizabeth +9%, Cape Town +6%.
+- **Note:** the map outlines load from cdn.plot.ly (blocked in the build sandbox, open in Codespaces), so the map was checked there only as blank;
+  table, charts and other tabs verified in the browser with no errors.
+- Tests: 200 passing (4 new: 7-day vs year maths, missing days, paging and error handling, SQL quoting).

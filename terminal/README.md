@@ -3,7 +3,7 @@
 A personal financial research terminal for global equity evaluation, written from scratch
 in Python and Streamlit. No Fincept Terminal code is used.
 
-**Status: Phase 6 complete except maritime data (waiting on an aisstream.io key).** See BUILD_LOG.md for how it was built. See [BUILD_LOG.md](BUILD_LOG.md) for how it was built, step by step.
+**Status: Phases 1–6 complete, including maritime data (IMF PortWatch).** See [BUILD_LOG.md](BUILD_LOG.md) for how it was built, step by step.
 
 ## Run it
 
@@ -306,4 +306,15 @@ Forgot the only admin password? Delete `data/users.json` on the machine to switc
 3. **Portfolio, macro, news and dashboard** ✅
 4. **Quant lab** ✅
 5. **AI research** ✅: Gemini/Groq chat, research team, reports, MCP, code editor, workflows (free keys)
-6. **Everything else** ✅ (maritime data pending an aisstream.io key)
+6. **Everything else** ✅ including **Maritime & Shipping** (IMF PortWatch chokepoint and port traffic)
+
+## Maritime & Shipping, in plain English (page 24)
+Ships broadcast their position by radio (AIS). The IMF's **PortWatch** turns those signals into daily counts of ships passing 28
+chokepoints (Hormuz, Suez, Bab el-Mandeb, Panama, Malacca, Cape of Good Hope…) and of port calls and estimated cargo tonnage at
+~2,000 ports. Free, no key, a few days behind real time.
+- **Chokepoints tab:** map coloured by change vs the past year, a table of the last 7-day average vs the 1-year average and the same
+  week last year, flags ("severe drop" = more than 50% below normal), and trend charts by vessel type (tankers, containers, bulk…).
+- **Ports tab:** pick a country (default South Africa): port calls and import/export tonnes per day for its largest ports.
+- **Disruptions tab:** cyclones, earthquakes, floods and fires that affected ports in the past year.
+- **AI:** `get_shipping_traffic("Strait of Hormuz")` or `("Durban")`, also given to the research team's Macro specialist.
+- Live ship positions (aisstream.io) aren't included: their sign-ups are closed.

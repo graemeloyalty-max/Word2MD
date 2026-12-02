@@ -160,6 +160,38 @@ def compare_countries(indicator: str, countries: list | None = None) -> dict:
     return out
 
 
+def get_shipping_traffic(location: str) -> dict:
+    """Ship traffic through a chokepoint (e.g. 'Strait of Hormuz', 'Suez Canal') or a port (e.g. 'Durban'): IMF PortWatch."""
+    from ..data import portwatch as pw
+
+    loc = location.strip().lower()
+    cp = pw.chokepoints()
+    hit = cp[cp["portname"].str.lower().str.contains(loc, regex=False)]
+    if not hit.empty:
+        d = pw.chokepoint_daily([hit.iloc[0]["portid"]], 400)
+        kind, val = "chokepoint", "n_total"
+    else:
+        pr = pw.ports()
+        hit = pr[pr["portname"].str.lower() == loc]
+        if hit.empty:
+            hit = pr[pr["portname"].str.lower().str.contains(loc, regex=False)]
+        if hit.empty:
+            return {"error": f"No chokepoint or port matching '{location}'. Chokepoints: {', '.join(cp['portname'])}."}
+        d = pw.port_daily([hit.iloc[0]["portid"]], 400)
+        kind, val = "port", "portcalls"
+    if d.empty:
+        return {"error": f"No recent daily data for {hit.iloc[0]['portname']}."}
+    s = pw.summarise(d, "portname", val).iloc[0]
+    out = {"location": s["portname"], "type": kind, "measure": "ships per day" if kind == "chokepoint" else "port calls per day",
+           "data_to": str(s["latest date"]), "last_7d_avg": _r(s["last 7d avg"], 2), "prior_1y_avg": _r(s["1y avg"], 2),
+           "change_vs_1y_avg": _r(s["vs 1y avg"]), "change_vs_same_week_last_year": _r(s["vs same week last year"]),
+           "status": pw.flag(s["vs 1y avg"]), "source": "IMF PortWatch (AIS-based estimates)", "as_of": _now()}
+    if kind == "chokepoint":
+        tank = pw.summarise(d, "portname", "n_tanker").iloc[0]
+        out["tankers_last_7d_avg"], out["tankers_change_vs_1y_avg"] = _r(tank["last 7d avg"], 2), _r(tank["vs 1y avg"])
+    return out
+
+
 def get_sarb_rates() -> dict:
     """South African Reserve Bank's current headline rates (repo, prime, CPI, bond yields, ZARONIA…)."""
     df, url = macro.sarb_rates()
@@ -219,6 +251,8 @@ TOOLS = {
     "compare_countries": (compare_countries, "Compare one macro indicator across countries (latest, previous, 5-year average). Defaults to South Africa vs Brazil, India, China.",
                           _schema({"indicator": {"type": "string", "enum": list(macro.INDICATORS)},
                                    "countries": {"type": "array", "items": {"type": "string", "enum": list(macro.COUNTRIES)}}}, ["indicator"])),
+    "get_shipping_traffic": (get_shipping_traffic, "Daily ship traffic through a chokepoint (Strait of Hormuz, Suez Canal, Bab el-Mandeb, Panama Canal, Cape of Good Hope, Malacca…) or at a port (Durban, Rotterdam…), last 7 days vs the past year.",
+                             _schema({"location": {"type": "string"}}, ["location"])),
     "get_sarb_rates": (get_sarb_rates, "South African Reserve Bank current rates: repo (policy) rate, prime, CPI, government bond yields, ZARONIA.",
                        _schema({}, [])),
     "get_policy_rate": (get_policy_rate, "Latest central bank policy rate.",
