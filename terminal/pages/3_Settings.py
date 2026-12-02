@@ -60,8 +60,15 @@ from gterm.analysis import country as _ctry  # noqa: E402
 _rows = []
 for _c in ["ZAR", "BRL", "TRY", "INR", "MXN", "CNY", "IDR", "USD", "EUR", "GBP"]:
     _g = _ctry.live_govt_yield(_c)
-    _rows.append({"Currency": _c, "10y yield": f"{_g[0]:.2%}" if _g else "–",
-                  "Source": _g[1] if _g else f"placeholder {_ctry.risk_free_default(_c):.2%} (no live source)"})
+    if _g:
+        _src = _g[1]
+    elif _c == "TRY" and not config.get_key("EVDS_API_KEY"):
+        _src = f"placeholder {_ctry.risk_free_default(_c):.2%}: add your free EVDS_API_KEY under API keys below to make it live"
+    elif _c == "TRY":
+        _src = f"placeholder {_ctry.risk_free_default(_c):.2%}: the EVDS key is set but today's fetch failed (check the key)"
+    else:
+        _src = f"placeholder {_ctry.risk_free_default(_c):.2%}: no free live source yet; set your own value below"
+    _rows.append({"Currency": _c, "10y yield": f"{_g[0]:.2%}" if _g else "–", "Source": _src})
 st.dataframe(_rows, hide_index=True, use_container_width=True)
 _o1, _o2, _o3 = st.columns([1, 1, 2])
 _ccy = _o1.selectbox("Currency", sorted(_ctry.RISK_FREE_DEFAULTS))
