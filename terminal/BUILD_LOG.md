@@ -644,3 +644,19 @@ You asked "what is the emerging market condition in South Africa currently like?
 - **BIS** (`macro.bis`): policy rates + CPI in one request each for all countries; real policy rate on the EM dashboard; 18 BIS
   policy rates added to the Macro page list; India 10y live (FRED INDIRLTLT01STM).
 - Tests: 222 passing (8 new). Browser: EM dashboard, Petrobras (CVM 2016–2025), LVMH (ESEF) load with no errors.
+
+---
+
+## Live Brazil and Turkey 10-year yields (2 Dec 2026)
+- You asked whether placeholders could update daily from news. Answer: possible but unreliable (old, wrong maturity, misread), so
+  official daily sources first, with your manual override and a last-good fallback.
+- **Brazil** (`macro.tesouro_10y`): Tesouro Direto's ~15 MB daily CSV (cached 20 h). NTN-F closest to 10 years: Jan 2037, 14.23%.
+- **Turkey** (`macro.turkey_10y`): EVDS moved from evds2 to evds3 in 2025 (new path `igmevdsms-dis`). Searched the catalogue: no
+  published yield, only daily indicative prices of bonds and their strips (ISIN suffix K = coupon strip, A = principal strip;
+  group codes with "DA" are inflation-linked). The principal strip of the 10-year nominal bond is a zero-coupon bond, so its yield
+  needs no conventions: 33.71% (whole bond ~35% depending on clean/dirty price). Key stored as a network secret here; in your
+  codespace it goes in Settings → API keys (`EVDS_API_KEY`, `.env`, never committed).
+- **Overrides** (Settings) and **last good value** (cache, 30 days) for every currency.
+- **Bug found while adding the override:** `config.save_settings` replaced the whole settings file, so pressing "Save preferences"
+  reset dashboard widgets and the AI model choice. It now merges. Regression test added.
+- Tests: 227 passing.

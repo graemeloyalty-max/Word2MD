@@ -400,3 +400,16 @@ earlier) for ~60 countries. On the Emerging Markets dashboard with the **real po
 tight money), in the Macro page's policy-rate list, and in the AI's `get_country_snapshot` and `get_policy_rate`.
 India's 10-year yield is now live (OECD via FRED). Brazil, China, Indonesia and Turkey 10-year yields still use editable placeholders:
 no clean free source found.
+
+## Live 10-year yields for Brazil and Turkey, overrides, in plain English
+- **Brazil:** the Treasury's daily Tesouro Direto file. The terminal takes the fixed-rate bond with coupons (NTN-F) maturing closest
+  to 10 years (Jan 2037: 14.23% on 1 Dec 2026). No key.
+- **Turkey:** the central bank's EVDS service (free key: register at evds3.tcmb.gov.tr, then add `EVDS_API_KEY` in Settings → API keys).
+  EVDS publishes indicative bond *prices*, not yields, and splits each 10-year bond into coupon pieces and a principal piece. The
+  principal piece pays 100 lira at maturity and nothing before, so its yield is exact: (100 ÷ price)^(1 ÷ years) − 1. Sep 2035
+  strip at 7.837 → **33.71%** on 2 Dec 2026. (The whole coupon bond gives ~35%, but that depends on quoting conventions.)
+- **Your own value:** Settings → 10-year government bond yields → pick a currency and save an override (e.g. from a broker screen).
+  It wins over live data until you clear it; the label says "your override, set <date>".
+- **If a fetch fails:** the last good value (up to 30 days old) is used and labelled "last good value", then the placeholder.
+- **Fixed on the way:** saving the Settings form used to wipe settings saved elsewhere (dashboard widgets, AI model). Now only the
+  fields you change are updated.

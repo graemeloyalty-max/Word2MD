@@ -184,3 +184,40 @@ def test_yield_override_and_last_good(monkeypatch):
     monkeypatch.setattr(ctry, "_fetch_live_yield", lambda c: None)  # today's fetch fails
     y, label = ctry.live_govt_yield("BRL")
     assert y == 0.14 and "last good value" in label
+
+
+def test_turkey_strip_picker_and_yield(monkeypatch):
+    from datetime import date
+
+    import pandas as pd
+
+    from gterm.data import macro
+
+    lst = [{"SERIE_CODE": "TP.TRT050935A14", "SERIE_NAME_ENG": "TRT050935A14 ( 17.09.2025 05.09.2035 )  Value (121T2A050935)"},
+           {"SERIE_CODE": "TP.TRT050935A14.ORAN", "SERIE_NAME_ENG": "TRT050935A14 ( 17.09.2025 05.09.2035 )  Coupon Rate (121T2A050935)"},
+           {"SERIE_CODE": "TP.TRT070933A14", "SERIE_NAME_ENG": "TRT070933A14 ( 20.09.2023 07.09.2033 ) Value (121T2DA070933)"},  # inflation-linked
+           {"SERIE_CODE": "TP.TRT131032A14", "SERIE_NAME_ENG": "TRT131032A14 ( 26.10.2022 13.10.2032 ) Value (121T2A131032)"},
+           {"SERIE_CODE": "TP.TRT050935K12", "SERIE_NAME_ENG": "TRT050935K12 ( 17.09.2025 05.09.2035 )  Value (121T2K12050935)"}]  # a coupon strip
+    pick = macro.pick_turkey_strip(lst, date(2026, 12, 2))
+    assert pick["code"] == "TP.TRT050935A14" and pick["maturity"] == date(2035, 9, 5)
+
+    def fake_evds(path, ttl):
+        if path.startswith("serieList"):
+            return lst
+        return {"items": [{"Tarih": "01-12-2026", "TP_TRT050935A14": "7.636"}, {"Tarih": "02-12-2026", "TP_TRT050935A14": "7.837"},
+                          {"Tarih": "03-12-2026", "TP_TRT050935A14": None}]}
+
+    monkeypatch.setattr(macro, "_evds", fake_evds)
+    monkeypatch.setattr(macro, "_now", lambda: pd.Timestamp("2026-12-03"))
+    y, bond, when = macro.turkey_10y()
+    years = (pd.Timestamp("2035-09-05") - pd.Timestamp("2026-12-02")).days / 365
+    assert y == pytest.approx(((100 / 7.837) ** (1 / years) - 1) * 100) and str(when.date()) == "2026-12-02"
+
+
+def test_evds_without_key_is_a_clear_error(monkeypatch):
+    from gterm.core import config
+    from gterm.data import macro
+
+    monkeypatch.setattr(config, "get_key", lambda name: None)
+    with pytest.raises(macro.DataSourceError, match="EVDS API key"):
+        macro._evds("serieList/type=json&code=x", 60)

@@ -29,6 +29,7 @@ API_KEYS = {
     "AISSTREAM_API_KEY": ("Maritime ship positions (free key)", "Phase 6"),
     "ALPACA_API_KEY": ("Paper trading", "Phase 6"),
     "ALPACA_SECRET_KEY": ("Paper trading", "Phase 6"),
+    "EVDS_API_KEY": ("Turkey bond yield (central bank EVDS, free key)", "Phase 9"),
 }
 
 DEFAULTS = {"base_currency": "USD", "data_source": "auto", "sec_user_agent": "", "us_statements": "auto", "eu_filings": True, "br_filings": True, "yield_overrides": {},

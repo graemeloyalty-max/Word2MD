@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pandas as pd
 
@@ -204,6 +205,73 @@ def parse_tesouro(raw: bytes, target_years: float = 10.0) -> tuple[float, str, p
 
 def tesouro_10y() -> tuple[float, str, pd.Timestamp]:
     return parse_tesouro(_get(TESOURO_URL, 20 * 3600))
+
+
+# ---------------------------------------------------------------- Turkey (central bank EVDS, free key)
+
+EVDS = "https://evds3.tcmb.gov.tr/igmevdsms-dis"
+
+
+def _evds(path: str, ttl: float) -> object:
+    key = config.get_key("EVDS_API_KEY")
+    if not key:
+        raise DataSourceError("Turkey's bond yield needs a free EVDS API key from the central bank (evds3.tcmb.gov.tr): "
+                              "add EVDS_API_KEY in Settings → API keys.")
+    cache_key = f"evds|{path}"
+    if (hit := cache.get(cache_key, ttl)) is not None:
+        return hit
+    req = urllib.request.Request(f"{EVDS}/{path}", headers={"key": key, "User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            obj = json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise DataSourceError("EVDS refused the API key: check EVDS_API_KEY in Settings.") from exc
+        raise DataSourceError(f"EVDS request failed: {exc}") from exc
+    except Exception as exc:
+        raise DataSourceError(f"EVDS request failed: {exc}") from exc
+    cache.put(cache_key, obj)
+    return obj
+
+
+def pick_turkey_strip(series_list: list, today: date, target_years: float = 10.0) -> dict | None:
+    """From EVDS's government bond list, the PRINCIPAL strip ('A') of a nominal fixed-coupon 10-year bond (group code like
+    121T2A050935; 'DA' groups are inflation-linked) whose maturity is closest to `target_years` from today."""
+    best = None
+    for g in series_list:
+        name, code = g.get("SERIE_NAME_ENG", ""), g.get("SERIE_CODE", "")
+        m = re.search(r"\(\s*\d\d\.\d\d\.\d{4}\s+(\d\d)\.(\d\d)\.(\d{4})\s*\)\s*Value \((\d+)T2A\d{6}\)", name)
+        if not m or code.endswith(".ORAN"):
+            continue
+        mat = date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        years = (mat - today).days / 365.25
+        if years < 3:
+            continue
+        gap = abs(years - target_years)
+        if best is None or gap < best["gap"]:
+            best = {"code": code, "maturity": mat, "gap": gap, "isin": name.split()[0]}
+    return best
+
+
+def turkey_10y() -> tuple[float, str, pd.Timestamp]:
+    """Yield (%) of the principal strip of Turkey's ~10-year fixed-coupon lira bond: a zero-coupon instrument, so
+    yield = (100 / price)^(1 / years) - 1, with no day-count or coupon conventions to guess."""
+    today = _now().date()
+    lst = _evds("serieList/type=json&code=bie_pydibs", 86400)
+    pick = pick_turkey_strip(lst, today)
+    if not pick:
+        raise DataSourceError("No 10-year principal strip in the EVDS bond list.")
+    start = (today - pd.Timedelta(days=14)).strftime("%d-%m-%Y")
+    d = _evds(f"series={pick['code']}&startDate={start}&endDate={today:%d-%m-%Y}&type=json", 6 * 3600)
+    col = pick["code"].replace(".", "_")
+    obs = [(it["Tarih"], it.get(col)) for it in d.get("items", []) if it.get(col)]
+    if not obs:
+        raise DataSourceError("EVDS returned no recent price for the Turkish bond strip.")
+    when, price = obs[-1]
+    when = pd.Timestamp(datetime.strptime(when, "%d-%m-%Y"))
+    years = (pd.Timestamp(pick["maturity"]) - when).days / 365.0
+    y = ((100.0 / float(price)) ** (1 / years) - 1) * 100
+    return y, f"{pick['isin']} principal strip, matures {pick['maturity']:%b %Y}", when
 
 
 # ---------------------------------------------------------------- World Bank

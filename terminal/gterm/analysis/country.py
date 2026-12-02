@@ -9,8 +9,10 @@ Damodaran's annual country risk table (pages.stern.nyu.edu/~adamodar). Check the
 against his latest update and edit them on the page; they are inputs, not facts.
 
 Risk-free rates are live where a free source exists: USD (^TNX), EUR (ECB AAA curve),
-ZAR (SARB, R209 2036 bond), and 16 more currencies through FRED's monthly OECD series.
-Other currencies (e.g. BRL, INR, CNY) use labelled placeholders: edit them on the page.
+ZAR (SARB, R209 2036 bond), BRL (Tesouro Direto NTN-F ~10y), TRY (central bank EVDS, ~10y
+principal strip; free key), INR and 16 more currencies through FRED's OECD series. Others
+(e.g. CNY, IDR) use labelled placeholders. Any currency can be overridden in Settings; if a
+live fetch fails, the last good value (up to 30 days old) is used and labelled.
 For a riskier issuer the default spread (≈ CRP ÷ 1.5) is subtracted, so the CRP isn't
 counted twice. Terminal growth defaults to 0.5% real growth plus the currency's
 expected long-run inflation, capped at the risk-free rate.
@@ -123,6 +125,9 @@ def _fetch_live_yield(currency: str) -> tuple[float, str] | None:
     from ..data.base import DataSourceError
 
     try:
+        if currency == "TRY":
+            y, bond, d = macro.turkey_10y()
+            return y / 100, f"Turkey {bond}: zero-coupon yield {y:.2f}% on {d:%Y-%m-%d} (central bank EVDS)"
         if currency == "BRL":
             y, bond, d = macro.tesouro_10y()
             return y / 100, f"Brazil {bond} fixed-rate bond {y:.2f}% on {d:%Y-%m-%d} (Tesouro Direto)"
