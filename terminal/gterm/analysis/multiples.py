@@ -52,14 +52,61 @@ DEFAULT_PEERS = {
 EUROPE = {"Germany", "France", "Netherlands", "Switzerland", "United Kingdom", "Spain", "Italy", "Sweden", "Denmark",
           "Norway", "Finland", "Belgium", "Ireland", "Austria", "Portugal", "Luxembourg"}
 
+# Emerging-market peers (checked against Yahoo's sector labels, Dec 2026). "South Africa" = JSE listings; "Emerging" = large
+# caps from Brazil, India, China, Taiwan, Korea, Mexico and Turkey. JSE sectors with few listed names are topped up from it.
+EM_PEERS = {
+    "Technology": {"South Africa": ["DTC.JO", "AEL.JO", "PRX.JO"],
+                   "Emerging": ["2330.TW", "005930.KS", "INFY.NS", "TCS.NS", "HCLTECH.NS", "2317.TW", "WIPRO.NS"]},
+    "Communication Services": {"South Africa": ["MTN.JO", "VOD.JO", "TKG.JO"],
+                               "Emerging": ["0700.HK", "BHARTIARTL.NS", "AMXB.MX", "VIVT3.SA", "TIMS3.SA"]},
+    "Consumer Cyclical": {"South Africa": ["NPN.JO", "PRX.JO", "SHP.JO", "PPH.JO", "MRP.JO", "PIK.JO", "TRU.JO", "TFG.JO"],
+                          "Emerging": ["9988.HK", "3690.HK", "1211.HK", "MARUTI.NS", "TITAN.NS", "LREN3.SA"]},
+    "Consumer Defensive": {"South Africa": ["BID.JO", "TBS.JO", "WHL.JO", "AVI.JO", "SPP.JO"],
+                           "Emerging": ["WALMEX.MX", "FEMSAUBD.MX", "HINDUNILVR.NS", "ITC.NS", "ABEV3.SA", "600519.SS"]},
+    "Healthcare": {"South Africa": ["APN.JO", "CLS.JO", "NTC.JO", "LHC.JO"],
+                   "Emerging": ["SUNPHARMA.NS", "DRREDDY.NS", "CIPLA.NS", "RDOR3.SA"]},
+    "Financial Services": {"South Africa": ["FSR.JO", "SBK.JO", "CPI.JO", "DSY.JO", "ABG.JO", "SLM.JO", "NED.JO", "OMU.JO"],
+                           "Emerging": ["HDFCBANK.NS", "ICICIBANK.NS", "ITUB4.SA", "BBDC4.SA", "1398.HK", "0939.HK", "2318.HK"]},
+    "Industrials": {"South Africa": ["BVT.JO", "GND.JO", "RLO.JO", "KAP.JO", "SPG.JO"],
+                    "Emerging": ["LT.NS", "SIEMENS.NS", "WEGE3.SA"]},
+    "Energy": {"South Africa": ["EXX.JO"],
+               "Emerging": ["PETR4.SA", "RELIANCE.NS", "ONGC.NS", "TUPRS.IS", "0857.HK"]},
+    "Basic Materials": {"South Africa": ["AGL.JO", "GFI.JO", "ANG.JO", "S32.JO", "IMP.JO", "HAR.JO", "SOL.JO", "SSW.JO",
+                                         "NPH.JO", "KIO.JO"],
+                        "Emerging": ["VALE3.SA", "GMEXICOB.MX", "HINDALCO.NS", "TATASTEEL.NS", "GGBR4.SA", "CEMEXCPO.MX"]},
+    "Utilities": {"South Africa": [], "Emerging": ["NTPC.NS", "POWERGRID.NS", "SBSP3.SA", "CMIG4.SA"]},
+    "Real Estate": {"South Africa": ["GRT.JO", "NRP.JO", "VKE.JO", "RDF.JO", "FFB.JO", "RES.JO", "HYP.JO"],
+                    "Emerging": ["DLF.NS", "FUNO11.MX", "MULT3.SA"]},
+}
+for _sector, _regions in EM_PEERS.items():
+    DEFAULT_PEERS.setdefault(_sector, {}).update(_regions)
+REGIONS = ("US", "Europe", "South Africa", "Emerging")
+MIN_PEERS = 4
 
-def region_of(country: str) -> str:
+
+def region_of(country: str, symbol: str = "") -> str:
+    """JSE listings count as South Africa even when the company is domiciled elsewhere (Anglo American, BHP-style dual listings)."""
+    from .country import is_emerging
+
+    if symbol.upper().endswith(".JO") or country == "South Africa":
+        return "South Africa"
+    if is_emerging(country):
+        return "Emerging"
     return "Europe" if country in EUROPE else "US"
 
 
-def default_peers(symbol: str, sector: str, country: str) -> list[str]:
-    peers = DEFAULT_PEERS.get(sector, {}).get(region_of(country), [])
-    return [p for p in peers if p.upper() != symbol.upper()][:7]
+def default_peers(symbol: str, sector: str, country: str, n: int = 7) -> list[str]:
+    region = region_of(country, symbol)
+    groups = DEFAULT_PEERS.get(sector, {})
+    peers = list(groups.get(region, []))
+    if region == "South Africa" and len([p for p in peers if p.upper() != symbol.upper()]) < MIN_PEERS:
+        peers += groups.get("Emerging", [])  # thin JSE sector: add emerging-market peers
+    seen, out = set(), []
+    for p in peers:
+        if p.upper() != symbol.upper() and p not in seen:
+            seen.add(p)
+            out.append(p)
+    return out[:n]
 
 
 def peer_table(target: KeyStats, peers: list[KeyStats]) -> pd.DataFrame:

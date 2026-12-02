@@ -120,6 +120,12 @@ class YFinanceSource(DataSource):
         price = info.get("regularMarketPrice") or info.get("currentPrice")
         if not price:
             price = self.get_prices(symbol, "5d").last_close
+        fin_ccy = info.get("financialCurrency") or normalise_currency(price_ccy)[0]
+        actual = self._statement_currency(info, stmts, fin_ccy)
+        if actual != fin_ccy:
+            notes.append(f"Yahoo labels these statements {fin_ccy}, but their size matches {actual} (likely taken from a US "
+                         f"filing such as a 20-F), so they are treated as {actual}.")
+            fin_ccy = actual
         shares = info.get("sharesOutstanding") or latest(stmts["balance"], "shares_outstanding") or latest(
             stmts["income"], "diluted_shares"
         )
@@ -131,7 +137,7 @@ class YFinanceSource(DataSource):
             country=info.get("country") or "Unknown",
             price=float(price),
             price_currency=price_ccy,
-            financial_currency=info.get("financialCurrency") or normalise_currency(price_ccy)[0],
+            financial_currency=fin_ccy,
             shares=float(shares) if shares else float("nan"),
             beta=info.get("beta"),
             statements=stmts,
@@ -139,6 +145,28 @@ class YFinanceSource(DataSource):
             source=self.name,
             as_of=datetime.now(timezone.utc),
         )
+
+    @staticmethod
+    def _statement_currency(info: dict, stmts: dict, labelled: str, fetch_rate=None) -> str:
+        """Catch statements reported in USD but labelled in local currency (seen for Petrobras and Vale: Yahoo's TTM revenue
+        is in reais, the annual statements in dollars). If TTM revenue / latest annual revenue is close to the USD rate of
+        the labelled currency, and nowhere near 1, the statements are in USD."""
+        if labelled == "USD":
+            return labelled
+        ttm = info.get("totalRevenue")
+        annual = latest(stmts["income"], "revenue")
+        if not isinstance(ttm, (int, float)) or not annual or annual != annual or annual <= 0 or ttm <= 0:
+            return labelled
+        try:
+            from ..core.fx import latest_rate
+
+            rate = (fetch_rate or latest_rate)("USD", labelled)[0]
+        except Exception:
+            return labelled
+        ratio = ttm / annual
+        if rate > 2.0 and ratio > 2.0 and abs(ratio / rate - 1) < 0.35:
+            return "USD"
+        return labelled
 
     def get_key_stats(self, symbol: str) -> KeyStats:
         info = self._info(self._ticker(symbol))
@@ -149,6 +177,12 @@ class YFinanceSource(DataSource):
             v = info.get(k)
             return float(v) if isinstance(v, (int, float)) and v > 0 else None
 
+        ev_ebitda, ev_sales = pos("enterpriseToEbitda"), pos("enterpriseToRevenue")
+        px_ccy = normalise_currency(info.get("currency") or "")[0]
+        fin_ccy = info.get("financialCurrency") or px_ccy
+        if fin_ccy and px_ccy and fin_ccy != px_ccy:
+            ev_ebitda, ev_sales = self._ev_multiples_fx(info, px_ccy, fin_ccy)
+
         return KeyStats(
             symbol=symbol,
             name=" ".join((info.get("longName") or info.get("shortName") or symbol).split()),
@@ -157,13 +191,32 @@ class YFinanceSource(DataSource):
             currency=info.get("currency") or "",
             market_cap=pos("marketCap"),
             pe=pos("trailingPE"),
-            ev_ebitda=pos("enterpriseToEbitda"),
+            ev_ebitda=ev_ebitda,
             pb=pos("priceToBook"),
-            ev_sales=pos("enterpriseToRevenue"),
+            ev_sales=ev_sales,
             enterprise_value=pos("enterpriseValue"),
             source=self.name,
             as_of=datetime.now(timezone.utc),
         )
+
+    @staticmethod
+    def _ev_multiples_fx(info: dict, px_ccy: str, fin_ccy: str) -> tuple[float | None, float | None]:
+        """Yahoo divides enterprise value (in the trading currency) by EBITDA and revenue (in the reporting currency)
+        without converting, e.g. Naspers: rand EV / dollar EBITDA = 996x. Recompute with today's FX rate."""
+        from ..core.fx import latest_rate
+
+        ev, ebitda, rev = info.get("enterpriseValue"), info.get("ebitda"), info.get("totalRevenue")
+        if not isinstance(ev, (int, float)) or ev <= 0:
+            return None, None
+        try:
+            rate = latest_rate(fin_ccy, px_ccy)[0]
+        except Exception:
+            return None, None  # better no multiple than a wrong one
+
+        def ratio(x):
+            return float(ev / (x * rate)) if isinstance(x, (int, float)) and x > 0 else None
+
+        return ratio(ebitda), ratio(rev)
 
     def get_options_chain(self, symbol: str, max_expiries: int = 12) -> tuple[pd.DataFrame, float, str]:
         """All calls and puts for the next `max_expiries` expiries. Returns (chain, spot, currency)."""

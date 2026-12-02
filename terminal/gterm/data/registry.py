@@ -71,7 +71,7 @@ def fundamentals(symbol: str, use_edgar: bool = False, use_cache: bool = True) -
     """Normalised statements. With use_edgar, US filers get older years from SEC EDGAR."""
     symbol = symbol.strip().upper()
     src = active_source_name()
-    key = f"fund|{src}|{symbol}"
+    key = f"fund2|{src}|{symbol}"  # v2: statement-currency check (Dec 2026)
     f = cache.get(key, FUNDAMENTALS_TTL_S) if use_cache else None
     if f is None:
         f = get_source(src).get_fundamentals(symbol)
@@ -87,7 +87,7 @@ def fundamentals(symbol: str, use_edgar: bool = False, use_cache: bool = True) -
 def key_stats(symbol: str) -> KeyStats:
     symbol = symbol.strip().upper()
     src = active_source_name()
-    key = f"stats|{src}|{symbol}"
+    key = f"stats2|{src}|{symbol}"  # v2: EV multiples FX-corrected (Dec 2026)
     if (hit := cache.get(key, FUNDAMENTALS_TTL_S)) is not None:
         return hit
     result = get_source(src).get_key_stats(symbol)

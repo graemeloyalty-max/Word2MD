@@ -574,3 +574,30 @@ You asked "what is the emerging market condition in South Africa currently like?
 - **Note:** the map outlines load from cdn.plot.ly (blocked in the build sandbox, open in Codespaces), so the map was checked there only as blank;
   table, charts and other tabs verified in the browser with no errors.
 - Tests: 200 passing (4 new: 7-day vs year maths, missing days, paging and error handling, SQL quoting).
+
+---
+
+## Phase 7: emerging markets on free data (2 Dec 2026)
+- **Coverage check first:** 18 tickers tested. Yahoo gives 4 years of statements (85–90% filled) plus multiples for JSE, Brazil,
+  India, China, Taiwan, Korea, Mexico, Turkey and Egypt; nothing for Nigeria (DANGCEM.LG) or Kenya (KCB.NR). So EODHD stays optional.
+- **Bug 1, mixed currencies in EV multiples:** for JSE stocks reporting in USD/GBP, Yahoo's EV/EBITDA = rand EV ÷ dollar EBITDA
+  (Naspers 996×, Anglo 126×, BAT 206×). `yfinance_source._ev_multiples_fx` recomputes at the latest FX rate (57×, 7.3×, 9.1×).
+  If FX fails it returns no multiple rather than a wrong one. Cache key bumped so old values aren't reused.
+- **Bug 2, mislabelled statement currency:** Petrobras' DCF came out at −93%. Its statements were in dollars (OCF $34bn) but labelled
+  reais. Detection: if Yahoo's trailing revenue ÷ latest annual revenue is within 35% of the USD rate and far from 1, the statements
+  are USD (Petrobras ratio 6.6 vs USD/BRL 5.3; Vale 5.6). Turkey's 1.5 (inflation) is correctly left alone. Note added to the page.
+- **Country risk overlay** (`analysis/country.py`): 33 EM/frontier countries; `risk_free(ccy)` = live 10y yield − default spread
+  (CRP ÷ 1.5, Damodaran's method). Live yields: ^TNX, ECB AAA 10y, SARB R209, FRED OECD monthly for 16 currencies (FRED has no
+  India/Brazil/China series; requests for them hang ~60 s, so they're never asked for). `terminal_growth_cap(ccy)` = 0.5% +
+  long-run inflation. The Equity Research page and the AI's `run_dcf` both use these. Effect: rand rf 6.12% (8.71% − 2.60%).
+  European DCFs now use the live ECB AAA 10y (3.31%) instead of a 2.7% placeholder.
+- **Peers** (`analysis/multiples.py`): regions US / Europe / South Africa / Emerging. 120+ candidate tickers checked against Yahoo;
+  4 delisted ones dropped (MultiChoice, Barloworld, Embraer, Eletrobras) and sectors follow Yahoo's labels (e.g. Shoprite is
+  "Consumer Cyclical", Clicks "Healthcare"). JSE sectors with fewer than 4 peers are topped up from EM.
+- **Emerging Markets page** (`pages/25_Emerging_Markets.py`, `analysis/emerging.py`): countries, screener, currencies, country risk.
+  Yahoo returns only today's value for CSI 300, Tadawul and WIG20, so the page uses SSE Composite and the iShares Saudi and Poland
+  ETFs (converted to local currency for the local return).
+- **AI:** `get_country_snapshot`, `screen_stocks`; system prompt asks for local-vs-USD returns on country questions.
+- **Live readings (2 Dec 2026):** JSE All Share −1.3% (rand) / −3.1% (USD) over a year; rand −1.9% vs USD; R209 8.71%. Turkey: BIST flat
+  in lira but −16.7% in dollars. Shoprite DCF 169 R/share vs price 347 (cost of equity 14.5%, terminal growth 4%).
+- Tests: 208 passing (8 new). Browser: all four tabs and Equity Research (SHP.JO) load with no errors.

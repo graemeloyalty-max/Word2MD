@@ -69,10 +69,9 @@ def run_dcf(symbol: str, growth_years_1_5: float | None = None, terminal_growth:
     cagr = (rev.iloc[-1] / rev.iloc[0]) ** (1 / (len(rev) - 1)) - 1 if len(rev) > 1 and rev.iloc[0] > 0 else 0.05
     g = float(np.clip(cagr, -0.05, 0.20)) if growth_years_1_5 is None else growth_years_1_5
     fin = f.financial_currency
-    live = registry.risk_free_usd() if fin == "USD" else None
-    rf, rf_src = live if live else (ctry.risk_free_default(fin), ctry.RF_SOURCE)
-    if terminal_growth is None:
-        terminal_growth = dcf.default_terminal_growth(rf)  # capped at the risk-free rate
+    rf, rf_src = ctry.risk_free(fin, live=registry.active_source_name() != "demo")
+    if terminal_growth is None:  # 0.5% real + the currency's long-run inflation, capped at the risk-free rate
+        terminal_growth = dcf.default_terminal_growth(rf, ctry.terminal_growth_cap(fin))
     tax = latest(inc, "tax_rate")
     tax = 0.21 if np.isnan(tax) else tax
     beta = f.beta if f.beta is not None and f.beta >= 0.3 else 1.0
@@ -226,6 +225,43 @@ def get_custom_series(name: str, last: int = 24) -> dict:
             "rows_total": len(df), "source": f"custom source '{name}' ({src.kind}: {src.location})", "as_of": src.last_refreshed or _now()}
 
 
+def get_country_snapshot(country: str) -> dict:
+    """Emerging-market snapshot: stock index 1y return in local currency and USD, currency vs USD, 10y yield, CRP, IMF growth/inflation."""
+    from ..analysis import emerging
+
+    if country not in emerging.MARKETS:
+        return {"error": f"No market data for {country}. Available: {', '.join(emerging.MARKETS)}."}
+    r = emerging.market_row(country)
+    return {"country": country, "index": r["Index"], "index_date": str(r.get("Index date", "")),
+            "index_return_1y_local": _r(r.get("Index 1y (local)")), "index_return_1y_usd": _r(r.get("Index 1y (USD)")),
+            "currency": r["Currency"], "currency_vs_usd_1y": _r(r.get("Currency vs USD 1y")),
+            "govt_10y_yield": _r(r.get("10y yield")), "govt_10y_source": r.get("10y source"),
+            "country_risk_premium": r["CRP"], "crp_source": ctry.CRP_SOURCE,
+            "gdp_growth_this_year_imf": _r(r.get("GDP growth (IMF est.)")), "inflation_this_year_imf": _r(r.get("Inflation (IMF est.)")),
+            "gaps": r["notes"] or None, "source": "Yahoo (index, FX), SARB/ECB/FRED (yields), IMF WEO (growth, inflation)", "as_of": _now()}
+
+
+def screen_stocks(market: str = "South Africa", sector: str | None = None, sort_by: str = "P/E", top: int = 10,
+                  base_currency: str = "USD") -> dict:
+    """Screen JSE ('South Africa') or emerging-market ('Emerging') large caps by a multiple or return."""
+    from ..analysis import emerging
+
+    df = emerging.screen(market, base_currency, [sector] if sector else None)
+    if df.empty:
+        return {"error": f"No stocks in the {market} universe for sector {sector!r}."}
+    ret_col = f"1y ({base_currency})"
+    col = {"return": ret_col, "market_cap": "Mkt cap (base, bn)"}.get(sort_by, sort_by)
+    if col not in df:
+        return {"error": f"Can't sort by {sort_by}; use P/E, EV/EBITDA, P/B, EV/Sales, return or market_cap."}
+    asc = col in ("P/E", "EV/EBITDA", "P/B", "EV/Sales")  # cheapest first for multiples, biggest first otherwise
+    df = df.dropna(subset=[col]).sort_values(col, ascending=asc).head(int(top))
+    keep = [c for c in ["Symbol", "Name", "Sector", "Country", "P/E", "EV/EBITDA", "P/B", "Mkt cap (base, bn)", "1y (local)", ret_col] if c in df]
+    rows = [{k: (_r(v) if isinstance(v, float) else v) for k, v in rec.items()} for rec in df[keep].to_dict("records")]
+    return {"market": market, "sector": sector, "sorted_by": col, "base_currency": base_currency, "stocks": rows,
+            "note": "EV/EBITDA is not meaningful for banks and insurers. Universe = the terminal's default JSE/EM peer lists.",
+            "source": "Yahoo (yfinance) key stats and prices", "as_of": _now()}
+
+
 def _schema(props: dict, required: list) -> dict:
     return {"type": "object", "properties": props, "required": required}
 
@@ -237,10 +273,10 @@ TOOLS = {
                               _schema({"symbol": SYM, "period": {"type": "string", "enum": ["1mo", "3mo", "6mo", "1y", "2y", "5y"]}}, ["symbol"])),
     "get_fundamentals": (get_fundamentals, "Normalised annual revenue, operating income, net income, margin, free cash flow, net debt, equity (millions).",
                          _schema({"symbol": SYM}, ["symbol"])),
-    "run_dcf": (run_dcf, "Discounted cash flow valuation with the terminal's default assumptions (terminal growth defaults to min(2.5%, risk-free)); optionally override growth/terminal growth/ERP (fractions, e.g. 0.06).",
+    "run_dcf": (run_dcf, "Discounted cash flow valuation with the terminal's default assumptions (local-currency risk-free rate net of default spread; terminal growth = 0.5% + the currency's long-run inflation, capped at risk-free); optionally override growth/terminal growth/ERP (fractions, e.g. 0.06).",
                 _schema({"symbol": SYM, "growth_years_1_5": {"type": "number"}, "terminal_growth": {"type": "number"},
                          "equity_risk_premium": {"type": "number"}}, ["symbol"])),
-    "get_peer_multiples": (get_peer_multiples, "P/E, EV/EBITDA, P/B, EV/Sales vs regional sector peers, with implied prices.",
+    "get_peer_multiples": (get_peer_multiples, "P/E, EV/EBITDA, P/B, EV/Sales vs regional sector peers (US, Europe, JSE or emerging markets), with implied prices.",
                            _schema({"symbol": SYM}, ["symbol"])),
     "get_quality_score": (get_quality_score, "Quality score 0-100 from ROIC, margin stability, leverage, cash conversion.",
                           _schema({"symbol": SYM}, ["symbol"])),
@@ -257,6 +293,13 @@ TOOLS = {
                        _schema({}, [])),
     "get_policy_rate": (get_policy_rate, "Latest central bank policy rate.",
                         _schema({"bank": {"type": "string", "enum": list(macro.POLICY_RATES)}}, ["bank"])),
+    "get_country_snapshot": (get_country_snapshot, "Emerging-market country snapshot: stock index 1y return in local currency and USD, currency vs USD, 10y government yield, country risk premium, IMF growth and inflation for this year.",
+                             _schema({"country": {"type": "string", "enum": ["South Africa", "Brazil", "India", "China", "Taiwan", "South Korea", "Mexico", "Indonesia", "Malaysia", "Thailand", "Turkey", "Saudi Arabia", "Poland", "Egypt", "Colombia"]}}, ["country"])),
+    "screen_stocks": (screen_stocks, "Screen JSE ('South Africa') or emerging-market ('Emerging') large caps: cheapest by a multiple or best/biggest by return or market cap, optionally within one sector.",
+                      _schema({"market": {"type": "string", "enum": ["South Africa", "Emerging"]},
+                               "sector": {"type": "string", "enum": ["Technology", "Communication Services", "Consumer Cyclical", "Consumer Defensive", "Healthcare", "Financial Services", "Industrials", "Energy", "Basic Materials", "Utilities", "Real Estate"]},
+                               "sort_by": {"type": "string", "enum": ["P/E", "EV/EBITDA", "P/B", "EV/Sales", "return", "market_cap"]},
+                               "top": {"type": "integer"}, "base_currency": {"type": "string", "enum": ["USD", "ZAR", "EUR"]}}, [])),
     "get_custom_series": (get_custom_series, "Latest values of one of the user's own data sources (named on the Data & Export page).",
                           _schema({"name": {"type": "string"}, "last": {"type": "integer"}}, ["name"])),
     "search_news": (search_news, "Recent news headlines for a company, country or topic.",

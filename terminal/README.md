@@ -3,7 +3,7 @@
 A personal financial research terminal for global equity evaluation, written from scratch
 in Python and Streamlit. No Fincept Terminal code is used.
 
-**Status: Phases 1–6 complete, including maritime data (IMF PortWatch).** See [BUILD_LOG.md](BUILD_LOG.md) for how it was built, step by step.
+**Status: Phases 1–6 complete, plus the emerging-markets phase on free data (EODHD optional).** See [BUILD_LOG.md](BUILD_LOG.md) for how it was built, step by step.
 
 ## Run it
 
@@ -318,3 +318,36 @@ chokepoints (Hormuz, Suez, Bab el-Mandeb, Panama, Malacca, Cape of Good Hope…)
 - **Disruptions tab:** cyclones, earthquakes, floods and fires that affected ports in the past year.
 - **AI:** `get_shipping_traffic("Strait of Hormuz")` or `("Durban")`, also given to the research team's Macro specialist.
 - Live ship positions (aisstream.io) aren't included: their sign-ups are closed.
+
+## Emerging markets, in plain English (Phase 7)
+**What free data covers.** Yahoo has 4 years of statements and valuation ratios for large companies in South Africa (JSE),
+Brazil, India, China, Taiwan, Korea, Mexico, Turkey and Egypt (about 85–90% of line items filled). It has none for Nigeria or
+Kenya. A paid source (EODHD) would add longer history and frontier markets; the terminal works without it.
+
+**Valuing an EM company** (Equity Research, all inputs editable):
+- *Risk-free rate*: the 10-year government bond yield in the currency of the cash flows, **minus the sovereign default spread**
+  (≈ country risk premium ÷ 1.5). A rand bond yield already includes South Africa's default risk; the country risk premium adds
+  it to the cost of equity, so without this step it would be counted twice. Live yields: USD, EUR (ECB AAA), ZAR (SARB R209 bond),
+  and 16 more through FRED; others (BRL, INR, CNY…) are labelled placeholders.
+- *Cost of equity* = risk-free + beta × mature ERP + λ × CRP. For Shoprite in rand: 6.12% + 1.0 × 4.5% + 3.9% = 14.5%.
+- *Terminal growth* = 0.5% real growth + the currency's long-run inflation (rand 4.0%, dollar 2.5%), capped at the risk-free rate.
+- *Peers*: JSE listings (even foreign-domiciled ones like Anglo American) are compared with JSE peers; thin JSE sectors (energy,
+  utilities) are topped up with EM large caps. Other EM companies use an EM large-cap peer set.
+- *Country table*: 33 emerging and frontier markets added, with approximate rating-based CRPs. Check them against Damodaran's
+  January/July update.
+
+**Two data fixes found on the way:**
+- Yahoo's EV/EBITDA for JSE companies that report in dollars or pounds divides rand enterprise value by dollar EBITDA (Naspers
+  showed 996×). Recomputed at today's FX rate (Naspers 57×, Anglo American 7.3×, BAT 9.1×).
+- Yahoo labels Petrobras' and Vale's statements in reais, but they are in dollars (from their US filings). Detected by comparing
+  trailing revenue with annual revenue; the statements are treated as USD and the page says so.
+
+**Emerging Markets page (page 25):**
+- *Countries*: stock index 1-year return in local currency and in dollars (the gap is the currency move), currency vs USD,
+  10-year yield, CRP, IMF growth and inflation estimates for this year.
+- *Screener*: ~50 JSE or ~50 EM large caps with market cap, P/E, EV/EBITDA, P/B, EV/Sales and 1-year return (local and in ZAR/USD/EUR),
+  sector filter and sector medians. EV multiples are left blank for banks and insurers.
+- *Currencies*: EM currencies against the dollar, rebased to 100, with volatility.
+- *Country risk*: the method above, with a worked example per currency.
+- **AI tools:** `get_country_snapshot("South Africa")` and `screen_stocks(market, sector, sort_by)`; the research team's Macro and
+  Valuation agents use them.

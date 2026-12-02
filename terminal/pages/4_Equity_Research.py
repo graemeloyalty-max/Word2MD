@@ -16,8 +16,9 @@ settings = config.load_settings()
 base_ccy = settings["base_currency"]
 
 c1, c2 = st.columns([3, 2])
-symbol = c1.text_input("Ticker (US or European)", value=st.query_params.get("symbol", "SAP.DE"),
-                       help="e.g. AAPL, MSFT, SAP.DE, ASML.AS, MC.PA, NESN.SW, SHEL.L").strip().upper()
+symbol = c1.text_input("Ticker (US, European, JSE or emerging market)", value=st.query_params.get("symbol", "SAP.DE"),
+                       help="e.g. AAPL, SAP.DE, ASML.AS, SHEL.L · JSE: NPN.JO, SHP.JO, FSR.JO · Brazil PETR4.SA · India INFY.NS · "
+                            "China 600519.SS · Mexico WALMEX.MX").strip().upper()
 use_edgar = c2.toggle("Extend US history with SEC EDGAR", value=False,
                       help="Adds 10-K figures older than yfinance's ~4 years. US filers only. Needs your SEC User-Agent in Settings.")
 if not symbol:
@@ -92,8 +93,8 @@ with t_dcf:
     minority = latest(bal, "minority_interest", 0.0)
     minority = 0.0 if np.isnan(minority) else minority
     int_exp = abs(latest(inc, "interest_expense", np.nan))
-    live_rf = registry.risk_free_usd() if fin == "USD" else None
-    rf_d, rf_src = (live_rf if live_rf else (ctry.risk_free_default(fin), ctry.RF_SOURCE + f" ({fin})"))
+    rf_d, rf_src = ctry.risk_free(fin, live=registry.active_source_name() != "demo")
+    g_cap = ctry.terminal_growth_cap(fin)
     kd_d = float(np.clip(int_exp / debt, 0.02, 0.12)) if debt > 0 and not np.isnan(int_exp) else rf_d + 0.015
     crp_d = ctry.crp_for(f.country)
     raw_beta = float(f.beta) if f.beta is not None else None
@@ -113,8 +114,9 @@ with t_dcf:
     g_high = a2.number_input("Growth, years 1–5 (%)", -20.0, 50.0, round(float(np.clip(cagr, -0.05, 0.20)) * 100, 1), 0.5, key=k + "g") / 100
     a2.caption(f"default = revenue CAGR {cagr:.1%}, capped −5%…20%")
     years_total = a3.slider("Projection years", 6, 15, 10, key=k + "yrs")
-    g_term = a4.number_input("Terminal growth (%)", -2.0, 6.0, round(dcf.default_terminal_growth(rf_d) * 100, 2), 0.25, key=k + "gt") / 100
-    a4.caption("default = min(2.5%, risk-free rate); keep at or below long-run nominal GDP growth")
+    g_term = a4.number_input("Terminal growth (%)", -2.0, 6.0, round(dcf.default_terminal_growth(rf_d, g_cap) * 100, 2), 0.25, key=k + "gt") / 100
+    a4.caption(f"default = min({g_cap:.1%}, risk-free rate): 0.5% real growth + {fin} long-run inflation; keep at or below "
+               "long-run nominal GDP growth")
 
     b1, b2, b3, b4, b5 = st.columns(5)
     rf = b1.number_input(f"Risk-free, {fin} (%)", 0.0, 20.0, round(rf_d * 100, 2), 0.05, key=k + "rf") / 100
@@ -188,7 +190,7 @@ with t_dcf:
 
 # ---------------------------------------------------------------- multiples
 with t_mult:
-    region = multiples.region_of(f.country)
+    region = multiples.region_of(f.country, symbol)
     defaults = multiples.default_peers(symbol, f.sector, f.country)
     peer_txt = st.text_input(f"Peer group ({f.sector}, {region}): edit freely, comma-separated",
                              ", ".join(defaults), key=f"peers_{symbol}")

@@ -241,7 +241,11 @@ COUNTRIES = {  # name -> ISO3
     "United States": "USA", "Euro area": "EMU", "Germany": "DEU", "France": "FRA", "Italy": "ITA", "Spain": "ESP",
     "Netherlands": "NLD", "United Kingdom": "GBR", "Switzerland": "CHE", "Sweden": "SWE", "Japan": "JPN",
     "China": "CHN", "India": "IND", "Brazil": "BRA", "South Africa": "ZAF",
+    "Mexico": "MEX", "Indonesia": "IDN", "Turkey": "TUR", "Saudi Arabia": "SAU", "Poland": "POL", "South Korea": "KOR",
+    "Malaysia": "MYS", "Thailand": "THA", "Egypt": "EGY", "Nigeria": "NGA", "Kenya": "KEN", "Chile": "CHL",
+    "Colombia": "COL", "Argentina": "ARG", "Philippines": "PHL", "Vietnam": "VNM",
 }
+IMF_ONLY = {"Taiwan": "TWN"}  # not in the World Bank's database
 IMF_EURO_AREA = "EURO"  # the IMF code for the euro area differs from the World Bank's
 
 INDICATORS = {  # label -> (World Bank code, IMF WEO code, units)

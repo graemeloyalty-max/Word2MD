@@ -120,6 +120,7 @@ def build_progress():
 | 4 | Quant lab: signals, backtests, sweeps, vol surface | ✅ |
 | 5 | AI research (Gemini, Groq), research team, reports, MCP, code editor, workflows | ✅ |
 | 6 | Derivatives, M&A, ownership, alternatives, prediction markets, paper trading, workspace tools, access & audit | ✅ |
+| 7 | Emerging markets: JSE & EM peers, local risk-free rates, country dashboard, screener (free data) | ✅ · EODHD optional |
 """)
 
 
