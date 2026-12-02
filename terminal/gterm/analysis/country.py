@@ -106,6 +106,9 @@ def live_govt_yield(currency: str) -> tuple[float, str] | None:
             if not row.empty:
                 r = row.iloc[0]
                 return float(r["Value"]) / 100, f"SA government R209 (2036) yield {r['Value']:.2f}% on {r['Date']:%Y-%m-%d} (SARB)"
+        if currency == "INR":  # India: OECD short-term-statistics series on FRED (the usual IRLTLT01 series doesn't exist)
+            s = macro.fred("INDIRLTLT01STM").series.dropna()
+            return float(s.iloc[-1]) / 100, f"India 10y government yield {s.iloc[-1]:.2f}% ({s.index[-1]:%b %Y}, OECD via FRED)"
         if currency in FRED_10Y:
             s = macro.fred(f"IRLTLT01{FRED_10Y[currency]}M156N").series.dropna()
             return float(s.iloc[-1]) / 100, f"{currency} 10y government yield {s.iloc[-1]:.2f}% ({s.index[-1]:%b %Y} avg, OECD via FRED)"

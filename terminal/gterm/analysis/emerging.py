@@ -9,7 +9,8 @@ Plain English:
   sort and filter. Returns are shown in local currency and in your base currency.
 
 Data: index and share prices, FX and multiples from Yahoo (yfinance); yields from SARB, ECB and FRED (see
-analysis/country.py); growth and inflation from the IMF World Economic Outlook (estimates for the current year).
+analysis/country.py); policy rates and monthly inflation from the BIS; growth and annual inflation estimates from the
+IMF World Economic Outlook. The real policy rate (policy rate minus latest inflation) shows how tight monetary policy is.
 """
 from __future__ import annotations
 
@@ -88,14 +89,34 @@ def market_row(country: str) -> dict:
     return row
 
 
+def add_rates(df: pd.DataFrame) -> pd.DataFrame:
+    """Policy rate and latest monthly inflation from the BIS (one request each for all countries), and the real policy rate."""
+    countries = list(df["Country"])
+    try:
+        pol = macro.bis("WS_CBPOL", countries)
+        cpi = macro.bis("WS_LONG_CPI", countries, ".771")
+    except DataSourceError as exc:
+        df["notes"] = df["notes"].map(lambda n: n + [f"BIS rates: {exc}"])
+        return df
+    def last(d, c):
+        return d[c].last if c in d else (None, float("nan"))
+    df["Policy rate"] = [last(pol, c)[1] / 100 for c in countries]
+    df["Policy rate date"] = [last(pol, c)[0] for c in countries]
+    df["Inflation (latest)"] = [last(cpi, c)[1] / 100 for c in countries]
+    df["Inflation date"] = [last(cpi, c)[0] for c in countries]
+    df["Real policy rate"] = df["Policy rate"] - df["Inflation (latest)"]
+    return df
+
+
 def country_dashboard(countries: list[str] | None = None, workers: int = 6) -> pd.DataFrame:
     countries = [c for c in (countries or DEFAULT_COUNTRIES) if c in MARKETS]
     with cf.ThreadPoolExecutor(workers) as ex:
         rows = list(ex.map(market_row, countries))
     df = pd.DataFrame(rows)
+    df = add_rates(df)
     df["notes"] = df["notes"].map(lambda n: "; ".join(n))
     for c in df.columns:
-        if c not in ("Country", "Index", "Currency", "notes", "10y source", "Index date"):
+        if c not in ("Country", "Index", "Currency", "notes", "10y source", "Index date", "Policy rate date", "Inflation date"):
             df[c] = pd.to_numeric(df[c], errors="coerce")
     return df
 

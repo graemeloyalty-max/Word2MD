@@ -376,3 +376,27 @@ IFRS, or Exxon's new 2026 SEC registration with no annual report yet), the page 
 build ~5,300 listed companies. Filter by revenue range, growth, operating margin, positive FCF and profit, then add Yahoo prices
 for a shortlist (batched) to get market cap, P/E, P/S, P/B, FCF yield and EV/EBIT, filter by size band, chart growth vs EV/EBIT,
 and download a CSV. Growth needs prior-year revenue of at least $5m. **AI tool:** `screen_us_stocks(...)`.
+
+## European filings (ESEF), Brazil (CVM) and BIS rates, in plain English
+**European companies (ESEF via filings.xbrl.org).** Since 2021 EU-listed (and UK-listed) companies publish their annual report in a
+machine-readable format with standard IFRS labels. The terminal finds the company by matching its name to its LEI (legal entity
+identifier), downloads up to three reports (each also holds the prior year, so ~6 years) and:
+- keeps Yahoo's statements as the base, adds the older years and fills blanks in shared years;
+- **only splices a line onto older years if ESEF agrees with Yahoo within 10% in a year both have**, and never lets a size line
+  (revenue, assets…) jump more than 2.5× at the join. Example: ASML reports under US GAAP but files IFRS in Europe (IFRS profit
+  ~10% higher), so its ESEF profit isn't spliced onto Yahoo's US GAAP series;
+- not covered: Germany (reports go to the Bundesanzeiger), Switzerland, Norway. If the matched company is wrong, paste the right
+  LEI on Equity Research (statements expander). Settings has an on/off switch.
+
+**Brazilian companies (CVM, dados.cvm.gov.br).** Every listed company's audited annual statements, one file per year for all
+companies, standard chart of accounts (3.01 revenue, 3.05 EBIT, 6.01 operating cash flow…). Tickers are linked to companies via
+the CVM register, not by name. Ten years for .SA tickers. Where Yahoo's statements aren't in reais (Petrobras and Vale come in
+dollars), CVM's replace them. **Share counts:** Yahoo gives only one share class for dual-class companies (PETR4: 5.4bn of 13bn
+shares), which overstated value per share ~2.4x; the terminal now uses CVM's all-class count less treasury shares. First Brazilian
+company: ~60 MB download (~1 minute), then instant (cached 30 days).
+
+**Central bank rates and inflation (BIS).** Policy rates for ~40 central banks and monthly consumer-price inflation (% on a year
+earlier) for ~60 countries. On the Emerging Markets dashboard with the **real policy rate** (policy rate − inflation; positive =
+tight money), in the Macro page's policy-rate list, and in the AI's `get_country_snapshot` and `get_policy_rate`.
+India's 10-year yield is now live (OECD via FRED). Brazil, China, Indonesia and Turkey 10-year yields still use editable placeholders:
+no clean free source found.

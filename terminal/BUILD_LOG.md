@@ -622,3 +622,25 @@ You asked "what is the emerging market condition in South Africa currently like?
   (100 per request, cached 1 h). First run showed growth of +23,000% from near-zero revenue → growth needs a $5m base; chart capped.
 - **AI:** `get_fundamentals` now returns up to 10 years of SEC data for US names; new `screen_us_stocks` (Valuation agent).
 - Tests: 214 passing (6 new, incl. a tag-switch fixture). Browser: screener with prices and Equity Research for Celsius (2015–2025).
+
+---
+
+## Phase 9: European filings, Brazil statements, BIS rates (2 Dec 2026)
+- **Network:** filings.xbrl.org, stats.bis.org, api.bcb.gov.br, dados.cvm.gov.br added to the Claude environment (codespace: nothing needed).
+- **ESEF** (`data/esef_source.py`): API exploration showed Germany has 0 filings (Bundesanzeiger isn't collected); FR/NL/IT/ES/GB/
+  Nordics/BE are well covered. Reports are xBRL-JSON (up to ~20 MB, mostly text); only undimensioned `ifrs-full` facts are read,
+  12-month periods only, instants shifted to the year-end date. Alternate-year reports (each has the prior year) halve downloads.
+  - Live test of 10 large caps found and fixed: wrong match "Volvo Car AB" for AB Volvo (threshold raised, "Aktiebolaget" ignored);
+    LVMH missed because of the accent in Moët (accents stripped); Novo Nordisk's quarterly reports picked instead of annual (fiscal
+    year-end now inferred); a connection reset (3 retries).
+  - Safeguards after finding ASML (US GAAP vs IFRS) and Adyen (revenue basis change): 10% agreement test on Yahoo's ORIGINAL values
+    (a first version compared after filling blanks, which let Adyen through) and a 2.5x continuity test at the join. Adyen's jump
+    turned out to be in Yahoo too: it's how Adyen reports.
+- **CVM** (`data/cvm_source.py`): yearly DFP zips (~12 MB) parsed to the kept accounts for all companies, cached per year; FCA
+  register maps tickers to company IDs. Banks use different codes (Itaú equity showed R$2.3trn) → equity and net income found by
+  name, per year (Banco do Brasil changed codes mid-series). Petrobras 2022 profit R$188bn matches its report.
+  - **Share-count bug found via Petrobras' DCF (+222%):** Yahoo counts one class only; CVM all-class count fixed it (DCF ≈ price).
+    Itaú and Vale report share counts in thousands → detected (all classes can't be < 1/100 of one class).
+- **BIS** (`macro.bis`): policy rates + CPI in one request each for all countries; real policy rate on the EM dashboard; 18 BIS
+  policy rates added to the Macro page list; India 10y live (FRED INDIRLTLT01STM).
+- Tests: 222 passing (8 new). Browser: EM dashboard, Petrobras (CVM 2016–2025), LVMH (ESEF) load with no errors.

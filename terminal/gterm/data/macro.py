@@ -145,6 +145,40 @@ def fred(series_id: str, title: str = "", units: str = "") -> MacroSeries:
     return MacroSeries(series_id, title or series_id, units, s, "FRED", shown_url, _now())
 
 
+# ---------------------------------------------------------------- BIS (central bank policy rates, consumer prices)
+
+BIS_URL = "https://stats.bis.org/api/v2/data/dataflow/BIS/{flow}/1.0/{key}?startPeriod={start}&format=csv"
+ISO2 = {"South Africa": "ZA", "Brazil": "BR", "India": "IN", "China": "CN", "Taiwan": "TW", "South Korea": "KR",
+        "Mexico": "MX", "Indonesia": "ID", "Malaysia": "MY", "Thailand": "TH", "Turkey": "TR", "Saudi Arabia": "SA",
+        "Poland": "PL", "Egypt": "EG", "Colombia": "CO", "Chile": "CL", "Peru": "PE", "Philippines": "PH", "Hungary": "HU",
+        "Czech Republic": "CZ", "Israel": "IL", "United States": "US", "Euro area": "XM", "United Kingdom": "GB", "Japan": "JP",
+        "Switzerland": "CH", "Sweden": "SE", "Norway": "NO", "Canada": "CA", "Australia": "AU", "Argentina": "AR"}
+
+
+def parse_bis_csv(text: str) -> dict[str, pd.Series]:
+    """BIS SDMX CSV -> {country code: monthly series}."""
+    df = pd.read_csv(io.StringIO(text))
+    if df.empty or "REF_AREA" not in df:
+        return {}
+    df["date"] = pd.to_datetime(df["TIME_PERIOD"].astype(str).str[:7]) + pd.offsets.MonthEnd(0)
+    df["OBS_VALUE"] = pd.to_numeric(df["OBS_VALUE"], errors="coerce")
+    return {a: g.set_index("date")["OBS_VALUE"].dropna().sort_index() for a, g in df.groupby("REF_AREA")}
+
+
+def bis(flow: str, countries: list[str], suffix: str = "", years: int = 6) -> dict[str, MacroSeries]:
+    """Monthly BIS series for several countries in one request. flow WS_CBPOL = policy rates; WS_LONG_CPI (+ suffix '.771')
+    = consumer prices, % change on a year earlier."""
+    codes = [ISO2[c] for c in countries if c in ISO2]
+    if not codes:
+        return {}
+    start = f"{_now().year - years}-01"
+    url = BIS_URL.format(flow=flow, key=f"M.{'+'.join(codes)}{suffix}", start=start)
+    by_code = parse_bis_csv(_get(url, 12 * 3600).decode())
+    names = {v: k for k, v in ISO2.items()}
+    title = {"WS_CBPOL": "Central bank policy rate", "WS_LONG_CPI": "Consumer price inflation, % y/y"}.get(flow, flow)
+    return {names[c]: MacroSeries(f"{flow}.{c}", f"{title}: {names[c]}", "%", s, "BIS", url, _now()) for c, s in by_code.items()}
+
+
 # ---------------------------------------------------------------- World Bank
 
 def parse_worldbank(payload: list) -> tuple[pd.Series, str]:
@@ -263,6 +297,9 @@ POLICY_RATES = {  # label -> (fetcher, args)
     "ECB main refinancing": ("ecb", "FM.B.U2.EUR.4F.KR.MRR_FR.LEV"),
     "UK short-term rate (OECD via FRED)": ("fred", "IRSTCI01GBM156N"),
     "South Africa (short-term rate, OECD via FRED)": ("fred", "IR3TIB01ZAM156N"),
+    **{f"{c} policy rate (BIS)": ("bis", c) for c in ["South Africa", "Brazil", "India", "China", "Mexico", "Indonesia", "Turkey",
+                                                     "South Korea", "Poland", "Chile", "Colombia", "Saudi Arabia", "Malaysia",
+                                                     "Thailand", "Philippines", "Hungary", "Japan", "United Kingdom"]},
 }
 
 US_CURVE = {"1M": "DGS1MO", "3M": "DGS3MO", "6M": "DGS6MO", "1Y": "DGS1", "2Y": "DGS2", "3Y": "DGS3", "5Y": "DGS5",
@@ -273,6 +310,12 @@ TENOR_YEARS = {"1M": 1 / 12, "3M": 0.25, "6M": 0.5, "1Y": 1, "2Y": 2, "3Y": 3, "
 
 def policy_rate(label: str) -> MacroSeries:
     kind, sid = POLICY_RATES[label]
+    if kind == "bis":
+        got = bis("WS_CBPOL", [sid]).get(sid)
+        if got is None:
+            raise DataSourceError(f"BIS has no policy rate for {sid}")
+        got.title = label
+        return got
     return fred(sid, label, "%") if kind == "fred" else ecb(sid, label, "%")
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import numpy as np
+import pandas as pd
 
 from ..analysis import country as ctry
 from ..analysis import dcf, multiples, quality
@@ -232,14 +233,16 @@ def get_country_snapshot(country: str) -> dict:
 
     if country not in emerging.MARKETS:
         return {"error": f"No market data for {country}. Available: {', '.join(emerging.MARKETS)}."}
-    r = emerging.market_row(country)
+    r = emerging.add_rates(pd.DataFrame([emerging.market_row(country)])).iloc[0].to_dict()
     return {"country": country, "index": r["Index"], "index_date": str(r.get("Index date", "")),
             "index_return_1y_local": _r(r.get("Index 1y (local)")), "index_return_1y_usd": _r(r.get("Index 1y (USD)")),
             "currency": r["Currency"], "currency_vs_usd_1y": _r(r.get("Currency vs USD 1y")),
             "govt_10y_yield": _r(r.get("10y yield")), "govt_10y_source": r.get("10y source"),
             "country_risk_premium": r["CRP"], "crp_source": ctry.CRP_SOURCE,
+            "policy_rate": _r(r.get("Policy rate")), "inflation_latest_yoy": _r(r.get("Inflation (latest)")),
+            "rates_month": str(r.get("Policy rate date", ""))[:10], "real_policy_rate": _r(r.get("Real policy rate")),
             "gdp_growth_this_year_imf": _r(r.get("GDP growth (IMF est.)")), "inflation_this_year_imf": _r(r.get("Inflation (IMF est.)")),
-            "gaps": r["notes"] or None, "source": "Yahoo (index, FX), SARB/ECB/FRED (yields), IMF WEO (growth, inflation)", "as_of": _now()}
+            "gaps": r["notes"] or None, "source": "Yahoo (index, FX), SARB/ECB/FRED (yields), BIS (policy rate, inflation), IMF WEO (growth)", "as_of": _now()}
 
 
 def screen_stocks(market: str = "South Africa", sector: str | None = None, sort_by: str = "P/E", top: int = 10,

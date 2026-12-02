@@ -91,3 +91,58 @@ def test_ai_tools_registered():
     assert tools.execute("get_country_snapshot", {"country": "Atlantis"})["error"].startswith("No market data")
     cfg = {c.name: c for c in team.DEFAULTS}
     assert "get_country_snapshot" in cfg["Macro"].tools and "screen_stocks" in cfg["Valuation"].tools
+
+
+def test_bis_csv_parse():
+    from gterm.data import macro
+
+    text = ("FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\nM,BR,2026-09,15.0\nM,BR,2026-10,13.75\nM,TR,2026-10,36\nM,TR,2026-11,\n")
+    out = macro.parse_bis_csv(text)
+    assert out["BR"].iloc[-1] == 13.75 and str(out["BR"].index[-1].date()) == "2026-10-31"
+    assert len(out["TR"]) == 1  # blank observation dropped
+
+
+def test_add_rates_real_rate(monkeypatch):
+    import pandas as pd
+
+    from gterm.analysis import emerging as em
+    from gterm.data import macro
+
+    def fake_bis(flow, countries, suffix="", years=6):
+        val = {"WS_CBPOL": 13.75, "WS_LONG_CPI": 4.63}[flow]
+        s = pd.Series([val], index=[pd.Timestamp("2026-10-31")])
+        return {"Brazil": macro.MacroSeries("x", "x", "%", s, "BIS", "", None)}
+
+    monkeypatch.setattr(macro, "bis", fake_bis)
+    df = em.add_rates(pd.DataFrame({"Country": ["Brazil", "Kenya"], "notes": [[], []]}))
+    assert df.loc[0, "Real policy rate"] == pytest.approx(0.1375 - 0.0463)
+    assert pd.isna(df.loc[1, "Policy rate"])  # no BIS data: blank, not an error
+
+
+def test_cvm_rows_to_raw_standard_codes():
+    import pandas as pd
+
+    from gterm.data import cvm_source
+
+    d1, d2 = pd.Timestamp("2024-12-31"), pd.Timestamp("2025-12-31")
+    rows = []
+    for d, k in ((d1, 1.0), (d2, 1.1)):
+        for code, desc, v in [("3.01", "Receita de Venda", 500), ("3.03", "Resultado Bruto", 250), ("3.05", "Resultado Antes do Resultado Financeiro e dos Tributos", 150),
+                              ("3.06.02", "Despesas Financeiras", -20), ("3.07", "Resultado Antes dos Tributos sobre o Lucro", 130),
+                              ("3.08", "Imposto de Renda e Contribuição Social", -40), ("3.11", "Lucro/Prejuízo Consolidado do Período", 90),
+                              ("3.11.01", "Atribuído a Sócios da Empresa Controladora", 85),
+                              ("1", "Ativo Total", 1000), ("1.01.01", "Caixa e Equivalentes", 50), ("1.01.02", "Aplicações Financeiras", 30),
+                              ("2.01", "Passivo Circulante", 200), ("2.02", "Passivo Não Circulante", 300),
+                              ("2.01.04", "Empréstimos e Financiamentos", 60), ("2.02.01", "Empréstimos e Financiamentos", 240),
+                              ("2.02.01.03", "Financiamento por Arrendamento", 40),
+                              ("2.03", "Patrimônio Líquido Consolidado", 500), ("2.03.09", "Participação dos Acionistas Não Controladores", 20),
+                              ("6.01", "Caixa Líquido Atividades Operacionais", 180), ("6.02.01", "Aquisições de imobilizado e intangível", -70),
+                              ("6.03.04", "Amortizações de juros - financiamentos", -15), ("6.03.05", "Dividendos pagos", -50),
+                              ("6.03.06", "Juros sobre o capital próprio pagos", -10)]:
+            rows.append({"DT_FIM_EXERC": d, "CD_CONTA": code, "DS_CONTA": desc, "VL": v * k})
+    t = cvm_source._rows_to_raw(pd.DataFrame(rows))
+    assert t.at["Net Income Common Stockholders", d2] == pytest.approx(85 * 1.1)  # owners of the parent
+    assert t.at["Stockholders Equity", d1] == 480 and t.at["Total Debt", d1] == 300 and t.at["Capital Lease Obligations", d1] == 40
+    assert t.at["Tax Provision", d1] == 40 and t.at["Cash Cash Equivalents And Short Term Investments", d1] == 80
+    assert t.at["Cash Dividends Paid", d1] == -60  # dividends + interest on capital (JCP, a Brazilian dividend)
+    assert t.at["Interest Paid Cff", d1] == -15  # JCP is not interest

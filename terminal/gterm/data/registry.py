@@ -8,7 +8,7 @@ import dataclasses
 from functools import lru_cache
 
 from ..core import cache, config
-from . import edgar_source, esef_source
+from . import cvm_source, edgar_source, esef_source
 from .base import DataSource, DataSourceError, Fundamentals, KeyStats, Ownership, PriceHistory, Quote
 from .demo_source import DemoSource
 from .yfinance_source import YFinanceSource
@@ -146,6 +146,48 @@ def _with_esef(symbol: str, src: str, use_cache: bool) -> Fundamentals:
                                history_source=hist, source=f.source)
 
 
+def _with_cvm(symbol: str, src: str, use_cache: bool) -> Fundamentals:
+    """Brazilian company: Yahoo + CVM filings (older years, gaps). If Yahoo's statements aren't in reais (Petrobras, Vale:
+    dollars from US filings), CVM's statements in reais replace them so they match the share price."""
+    try:
+        f = _yahoo_fundamentals(symbol, src, use_cache)
+        has_yahoo = any(f.statements[k].shape[1] for k in f.statements)
+    except DataSourceError as yerr:
+        try:
+            f = get_source(src).get_fundamentals(symbol, profile_only=True)
+        except DataSourceError:
+            raise yerr from None
+        has_yahoo = False
+    try:
+        stmts, notes, info = cvm_source.statements(symbol)
+    except DataSourceError as exc:
+        if not has_yahoo:
+            raise
+        return dataclasses.replace(f, adjustments=list(f.adjustments) + [f"CVM filings not used: {exc}"])
+    head = f"Official CVM annual statements (dados.cvm.gov.br, CNPJ {info['cnpj']})"
+    if info.get("shares"):
+        when, n = info["shares"]
+        if f.shares and n < f.shares / 100:
+            n *= 1000  # some companies report share counts in thousands (Itaú, Vale); all classes can't be < one class
+        if not f.shares or abs(n / f.shares - 1) > 0.02:
+            notes = list(notes) + [f"Shares: {n / 1e6:,.0f}m, all share classes less treasury shares (CVM, {when}); Yahoo's "
+                                   f"{(f.shares or 0) / 1e6:,.0f}m counts only this ticker's class, which would overstate "
+                                   "value per share for dual-class companies."]
+            f = dataclasses.replace(f, shares=float(n))
+    if not has_yahoo or f.financial_currency != "BRL":
+        why = "Yahoo has no statements" if not has_yahoo else f"Yahoo's statements are in {f.financial_currency}, not reais"
+        return dataclasses.replace(f, statements=stmts, financial_currency="BRL", source=f"CVM + {f.source}",
+                                   adjustments=[f"{head}, {info['years'][0]}–{info['years'][1]}, used instead of Yahoo's ({why})."] + notes,
+                                   history_source=f"(CVM {info['years'][0]}–{info['years'][1]})")
+    merged, added, filled, held = esef_source.merge(f.statements, stmts)
+    share_note = [n for n in notes if n.startswith("Shares:")]
+    msg = share_note + [f"{head}: " + (f"added {', '.join(map(str, added))}" if added else "no extra years") + f"; {filled} blank value(s) filled."]
+    if held:
+        msg.append(f"CVM lines not spliced onto older years (disagree with Yahoo by >10% in a shared year): {', '.join(sorted(set(held)))}.")
+    return dataclasses.replace(f, statements=merged, adjustments=list(f.adjustments) + msg,
+                               history_source=f"+ CVM ({min(added)}–{max(added)})" if added else "+ CVM")
+
+
 def fundamentals(symbol: str, use_edgar: bool | None = None, use_cache: bool = True) -> Fundamentals:
     """Normalised statements. US companies come from SEC EDGAR when that's the chosen source (Settings), falling back to
     Yahoo with a note if EDGAR fails. use_edgar=True forces 'Yahoo plus older EDGAR years' (kept for older callers)."""
@@ -160,6 +202,8 @@ def fundamentals(symbol: str, use_edgar: bool | None = None, use_cache: bool = T
         except DataSourceError as exc:
             f = _yahoo_fundamentals(symbol, src, use_cache)
             return dataclasses.replace(f, adjustments=[f"SEC EDGAR unavailable ({exc}); statements from Yahoo."] + list(f.adjustments))
+    if symbol.endswith(".SA") and src != "demo" and config.load_settings().get("br_filings", True):
+        return _with_cvm(symbol, src, use_cache)
     if not us and src != "demo" and config.load_settings().get("eu_filings", True):
         return _with_esef(symbol, src, use_cache)
     f = _yahoo_fundamentals(symbol, src, use_cache)

@@ -11,7 +11,8 @@ from gterm.data.base import DataSourceError
 
 ui.page_setup("Emerging Markets", "🌍")
 st.caption("Emerging-market stock markets, currencies, bond yields and country risk side by side, plus a screener for JSE and "
-           "emerging-market large caps. Free data: Yahoo (prices, FX, multiples), SARB/ECB/FRED (yields), IMF (growth, inflation).")
+           "emerging-market large caps. Free data: Yahoo (prices, FX, multiples), SARB/ECB/FRED (yields), BIS (policy rates, "
+           "inflation), IMF (growth).")
 base = config.load_settings().get("base_currency", "USD")
 t_dash, t_scr, t_fx, t_risk = st.tabs(["📊 Countries", "🔎 Screener", "💱 Currencies", "⚖️ Country risk"])
 PCT = "{:+.1%}"
@@ -31,10 +32,12 @@ with t_dash:
     pick = st.multiselect("Markets", list(em.MARKETS), default=em.DEFAULT_COUNTRIES)
     if pick:
         d = dashboard(tuple(pick))
-        show = d[["Country", "Index", "Index 1y (local)", "Index 1y (USD)", "Currency", "Currency vs USD 1y", "10y yield", "CRP",
-                  "GDP growth (IMF est.)", "Inflation (IMF est.)"]]
+        cols = ["Country", "Index", "Index 1y (local)", "Index 1y (USD)", "Currency", "Currency vs USD 1y", "Policy rate",
+                "Inflation (latest)", "Real policy rate", "10y yield", "CRP", "GDP growth (IMF est.)"]
+        show = d[[c for c in cols if c in d]]
         st.dataframe(show.style.format({"Index 1y (local)": PCT, "Index 1y (USD)": PCT, "Currency vs USD 1y": PCT, "10y yield": "{:.2%}",
-                                        "CRP": "{:.1%}", "GDP growth (IMF est.)": "{:.1%}", "Inflation (IMF est.)": "{:.1%}"}, na_rep="–")
+                                        "CRP": "{:.1%}", "GDP growth (IMF est.)": "{:.1%}", "Policy rate": "{:.2%}",
+                                        "Inflation (latest)": "{:.1%}", "Real policy rate": "{:+.1%}"}, na_rep="–")
                      .map(lambda v: "color:#16a34a" if isinstance(v, float) and v > 0 else "color:#dc2626" if isinstance(v, float) and v < 0 else "",
                           subset=["Index 1y (local)", "Index 1y (USD)", "Currency vs USD 1y"]),
                      use_container_width=True, hide_index=True)
@@ -48,8 +51,11 @@ with t_dash:
                    "'Currency vs USD' is positive when the currency strengthened.")
         st.caption(f"Sources: index and FX from Yahoo (yfinance), data to {d['Index date'].dropna().max()}; 10-year yields: "
                    + "; ".join(f"{c}: {s}" for c, s in zip(d["Country"], d["10y source"]) if s != "no free live source")
-                   + "; others have no free live yield. CRP: " + ctry.CRP_SOURCE + ". Growth and inflation: IMF World Economic "
-                   f"Outlook estimates for this year. Retrieved {em.as_of()}.")
+                   + "; others have no free live yield. CRP: " + ctry.CRP_SOURCE + ". Policy rates and inflation (% y/y): BIS"
+                   + (f", latest month {pd.Timestamp(d['Policy rate date'].dropna().max()):%b %Y}."
+                      if "Policy rate date" in d and d["Policy rate date"].notna().any() else "."))
+        st.caption("Real policy rate = policy rate − latest inflation: positive means money is tight. Growth: IMF World Economic Outlook "
+                   f"estimate for this year. Retrieved {em.as_of()}.")
         gaps = d[d["notes"] != ""]
         if not gaps.empty:
             with st.expander(f"Data gaps ({len(gaps)})"):
