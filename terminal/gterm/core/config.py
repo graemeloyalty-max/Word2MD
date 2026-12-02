@@ -31,7 +31,7 @@ API_KEYS = {
     "ALPACA_SECRET_KEY": ("Paper trading", "Phase 6"),
 }
 
-DEFAULTS = {"base_currency": "USD", "data_source": "auto", "sec_user_agent": "", "us_statements": "auto", "eu_filings": True, "br_filings": True,
+DEFAULTS = {"base_currency": "USD", "data_source": "auto", "sec_user_agent": "", "us_statements": "auto", "eu_filings": True, "br_filings": True, "yield_overrides": {},
             "dashboard_widgets": ["Market snapshot", "Portfolio", "Watchlist", "Key rates", "Headlines"],
             "ai_provider": "Google AI Studio (Gemini)", "ai_models": {}}
 
@@ -51,8 +51,11 @@ def load_settings() -> dict:
 
 
 def save_settings(settings: dict) -> None:
+    """Update the given settings, keeping every other saved setting (an earlier version replaced the whole file, so saving
+    preferences reset the dashboard widgets and AI model choice)."""
     _ensure_dirs()
-    clean = {k: settings[k] for k in DEFAULTS if k in settings}
+    merged = {**load_settings(), **settings}
+    clean = {k: merged[k] for k in DEFAULTS if k in merged}
     SETTINGS_FILE.write_text(json.dumps(clean, indent=2))
 
 

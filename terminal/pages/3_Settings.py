@@ -50,6 +50,36 @@ if st.button("Save preferences", type="primary"):
 st.caption(f"Active source right now: **{registry.active_source_name()}** · US statements: **{registry.US_SOURCES[registry.us_statement_mode()]}**"
            + ("" if "@" in settings.get("sec_user_agent", "") else " (add an SEC contact to use EDGAR)"))
 
+st.subheader("10-year government bond yields")
+st.caption("Used as the risk-free rate in DCFs (minus the default spread for riskier countries). Live where a free source exists; "
+           "set your own value for any currency to override it, e.g. from a broker screen or news. Overrides stay until cleared.")
+from datetime import date as _date  # noqa: E402
+
+from gterm.analysis import country as _ctry  # noqa: E402
+
+_rows = []
+for _c in ["ZAR", "BRL", "TRY", "INR", "MXN", "CNY", "IDR", "USD", "EUR", "GBP"]:
+    _g = _ctry.live_govt_yield(_c)
+    _rows.append({"Currency": _c, "10y yield": f"{_g[0]:.2%}" if _g else "–",
+                  "Source": _g[1] if _g else f"placeholder {_ctry.risk_free_default(_c):.2%} (no live source)"})
+st.dataframe(_rows, hide_index=True, use_container_width=True)
+_o1, _o2, _o3 = st.columns([1, 1, 2])
+_ccy = _o1.selectbox("Currency", sorted(_ctry.RISK_FREE_DEFAULTS))
+_val = _o2.number_input("Your 10y yield (%)", 0.0, 100.0, round(_ctry.risk_free_default(_ccy) * 100, 2), 0.05)
+_ov = dict(settings.get("yield_overrides") or {})
+if _o3.button("Save override", key="ov_save"):
+    _ov[_ccy] = {"value": _val, "set": _date.today().isoformat()}
+    config.save_settings({"yield_overrides": _ov})
+    audit.log("settings.yield_override", f"{_ccy}={_val}")
+    st.rerun()
+if _ov:
+    st.caption("Your overrides: " + ", ".join(f"{k} {v['value']:.2f}% (set {v['set']})" for k, v in _ov.items()))
+    _clr = st.selectbox("Clear an override", ["–", *_ov], key="ov_clear_pick")
+    if _clr != "–" and st.button("Clear", key="ov_clear"):
+        _ov.pop(_clr)
+        config.save_settings({"yield_overrides": _ov})
+        st.rerun()
+
 st.subheader("API keys")
 st.markdown(
     f"Keys are stored in `{config.ENV_FILE.name}` next to the app, never in code. "

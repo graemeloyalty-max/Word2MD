@@ -146,3 +146,41 @@ def test_cvm_rows_to_raw_standard_codes():
     assert t.at["Tax Provision", d1] == 40 and t.at["Cash Cash Equivalents And Short Term Investments", d1] == 80
     assert t.at["Cash Dividends Paid", d1] == -60  # dividends + interest on capital (JCP, a Brazilian dividend)
     assert t.at["Interest Paid Cff", d1] == -15  # JCP is not interest
+
+
+def test_save_settings_keeps_other_keys(tmp_path, monkeypatch):
+    from gterm.core import config
+
+    monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(config, "_ensure_dirs", lambda: None)
+    config.save_settings({"dashboard_widgets": ["Portfolio"], "ai_provider": "Groq"})
+    config.save_settings({"base_currency": "ZAR"})  # the Settings form saves only its own fields
+    s = config.load_settings()
+    assert s["dashboard_widgets"] == ["Portfolio"] and s["ai_provider"] == "Groq" and s["base_currency"] == "ZAR"
+
+
+def test_tesouro_parse_picks_ten_year_ntnf():
+    from gterm.data import macro
+
+    csv = ("Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;Taxa Venda Manha;PU Compra Manha;PU Venda Manha;PU Base Manha\n"
+           "Tesouro Prefixado com Juros Semestrais;01/01/2037;01/12/2026;14,23;14,35;1;1;1\n"
+           "Tesouro Prefixado com Juros Semestrais;01/01/2031;01/12/2026;13,95;14,07;1;1;1\n"
+           "Tesouro Prefixado com Juros Semestrais;01/01/2037;28/11/2026;14,40;14,52;1;1;1\n"
+           "Tesouro IPCA+;15/05/2035;01/12/2026;7,47;7,59;1;1;1\n").encode("latin1")
+    y, bond, d = macro.parse_tesouro(csv)
+    assert y == 14.23 and bond == "NTN-F Jan 2037" and str(d.date()) == "2026-12-01"
+
+
+def test_yield_override_and_last_good(monkeypatch):
+    from gterm.analysis import country as ctry
+    from gterm.core import cache, config
+
+    monkeypatch.setattr(config, "load_settings", lambda: {"yield_overrides": {"TRY": {"value": 31.5, "set": "2026-12-02"}}})
+    assert ctry.live_govt_yield("TRY")[0] == pytest.approx(0.315)
+    monkeypatch.setattr(config, "load_settings", lambda: {})
+    store = {"lastgood|yield|BRL": (0.14, "Brazil NTN-F 14.00% on 2026-11-30")}
+    monkeypatch.setattr(cache, "get", lambda k, t: store.get(k))
+    monkeypatch.setattr(cache, "put", lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setattr(ctry, "_fetch_live_yield", lambda c: None)  # today's fetch fails
+    y, label = ctry.live_govt_yield("BRL")
+    assert y == 0.14 and "last good value" in label

@@ -179,6 +179,33 @@ def bis(flow: str, countries: list[str], suffix: str = "", years: int = 6) -> di
     return {names[c]: MacroSeries(f"{flow}.{c}", f"{title}: {names[c]}", "%", s, "BIS", url, _now()) for c, s in by_code.items()}
 
 
+# ---------------------------------------------------------------- Brazil Treasury (Tesouro Direto daily rates)
+
+TESOURO_URL = ("https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/"
+               "796d2059-14e9-44e3-80c9-2d9e30b405c1/download/PrecoTaxaTesouroDireto.csv")
+
+
+def parse_tesouro(raw: bytes, target_years: float = 10.0) -> tuple[float, str, pd.Timestamp]:
+    """Daily Tesouro Direto file -> yield (%) of the fixed-rate bond with coupons (NTN-F, 'Tesouro Prefixado com Juros
+    Semestrais') whose maturity is closest to `target_years`, on the latest date. Returns (yield %, bond, date)."""
+    d = pd.read_csv(io.BytesIO(raw), sep=";", decimal=",", encoding="latin1")
+    d = d[d["Tipo Titulo"] == "Tesouro Prefixado com Juros Semestrais"].copy()
+    if d.empty:
+        raise DataSourceError("Tesouro file has no fixed-rate (NTN-F) bonds")
+    d["base"] = pd.to_datetime(d["Data Base"], dayfirst=True)
+    d["mat"] = pd.to_datetime(d["Data Vencimento"], dayfirst=True)
+    d = d[(d["base"] == d["base"].max()) & (d["Taxa Compra Manha"] > 0)]
+    if d.empty:
+        raise DataSourceError("No NTN-F yields on the latest Tesouro date")
+    d["gap"] = ((d["mat"] - d["base"]).dt.days / 365.25 - target_years).abs()
+    r = d.sort_values("gap").iloc[0]
+    return float(r["Taxa Compra Manha"]), f"NTN-F {r['mat']:%b %Y}", r["base"]
+
+
+def tesouro_10y() -> tuple[float, str, pd.Timestamp]:
+    return parse_tesouro(_get(TESOURO_URL, 20 * 3600))
+
+
 # ---------------------------------------------------------------- World Bank
 
 def parse_worldbank(payload: list) -> tuple[pd.Series, str]:

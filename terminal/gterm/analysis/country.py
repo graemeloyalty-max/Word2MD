@@ -88,12 +88,44 @@ def terminal_growth_cap(currency: str) -> float:
     return round(0.005 + LONG_RUN_INFLATION.get(currency, 0.02), 4)
 
 
+def yield_override(currency: str) -> tuple[float, str] | None:
+    """Your own 10-year yield for a currency (Settings), as (decimal, label), or None."""
+    from ..core import config
+
+    o = (config.load_settings().get("yield_overrides") or {}).get(currency)
+    if not o:
+        return None
+    return float(o["value"]) / 100, f"{currency} 10y yield {float(o['value']):.2f}% (your override, set {o.get('set', '?')})"
+
+
 def live_govt_yield(currency: str) -> tuple[float, str] | None:
-    """(10-year government yield as a decimal, label) from free live sources, or None."""
+    """(10-year government yield as a decimal, label): your override, else a free live source, else the last value that
+    source returned (kept 30 days, labelled with its date), else None."""
+    from ..core import cache
+
+    if (o := yield_override(currency)):
+        return o
+    try:
+        got = _fetch_live_yield(currency)
+    except Exception:
+        got = None
+    if got:
+        cache.put(f"lastgood|yield|{currency}", got)
+        return got
+    last = cache.get(f"lastgood|yield|{currency}", 30 * 86400)
+    if last:
+        return last[0], last[1] + " (last good value; today's fetch failed)"
+    return None
+
+
+def _fetch_live_yield(currency: str) -> tuple[float, str] | None:
     from ..data import macro, registry
     from ..data.base import DataSourceError
 
     try:
+        if currency == "BRL":
+            y, bond, d = macro.tesouro_10y()
+            return y / 100, f"Brazil {bond} fixed-rate bond {y:.2f}% on {d:%Y-%m-%d} (Tesouro Direto)"
         if currency == "USD":
             return registry.risk_free_usd()
         if currency == "EUR":
