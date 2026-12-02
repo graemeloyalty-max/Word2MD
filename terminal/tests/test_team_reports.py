@@ -63,7 +63,7 @@ def test_research_team_end_to_end(monkeypatch):
     assert r.note.startswith("## Summary") and r.usage["Editor"][:2] == (50, 20)
     assert {"plan", "agent", "step"} <= set(events)
     val_tools = [t for s, roles, t in Scripted.log if "Valuation specialist" in s][0]
-    assert set(val_tools) == {"get_quote", "run_dcf", "get_peer_multiples", "screen_stocks"}  # only its own tools are offered
+    assert set(val_tools) == {"get_quote", "run_dcf", "get_peer_multiples", "screen_stocks", "screen_us_stocks"}  # only its own tools are offered
 
 
 def sample_report():

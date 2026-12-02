@@ -52,6 +52,7 @@ def get_fundamentals(symbol: str) -> dict:
     for line, df in lines.items():
         for d, v in series(df, line).items():
             years.setdefault(str(d.year), {})[line] = _r(v / 1e6 if line != "operating_margin" else v)
+    years = dict(sorted(years.items())[-10:])  # last 10 years keeps the AI's context small
     return {"symbol": symbol, "name": f.name, "sector": f.sector, "country": f.country,
             "statement_currency": f.financial_currency, "units": "millions (margins as fractions)",
             "basis": "reported annual results (actuals) by fiscal year end; not forecasts",
@@ -262,6 +263,40 @@ def screen_stocks(market: str = "South Africa", sector: str | None = None, sort_
             "source": "Yahoo (yfinance) key stats and prices", "as_of": _now()}
 
 
+def screen_us_stocks(min_revenue_m: float = 50, max_revenue_m: float | None = 2500, min_growth: float | None = None,
+                     min_operating_margin: float | None = None, positive_fcf: bool = True, sort_by: str = "revenue_growth",
+                     top: int = 15, with_prices: bool = True) -> dict:
+    """Screen all US-listed companies (Nasdaq/NYSE) on SEC-filed fundamentals; optionally add Yahoo prices and ratios."""
+    from ..core import config
+    from ..data import edgar_frames as ef
+
+    ua = config.load_settings().get("sec_user_agent", "")
+    if "@" not in ua:
+        return {"error": "The SEC contact (User-Agent) isn't set. Ask the user to add their name and email in Settings."}
+    u = ef.universe(ua)
+    v = u[u["exchange"].isin(["Nasdaq", "NYSE"]) & (u["revenue"] >= min_revenue_m * 1e6)]
+    if max_revenue_m:
+        v = v[v["revenue"] <= max_revenue_m * 1e6]
+    if min_growth is not None:
+        v = v[v["revenue_growth"] >= min_growth]
+    if min_operating_margin is not None:
+        v = v[v["operating_margin"] >= min_operating_margin]
+    if positive_fcf:
+        v = v[v["fcf"] > 0]
+    if sort_by not in ("revenue_growth", "operating_margin", "fcf_margin", "roe", "revenue"):
+        return {"error": "sort_by must be revenue_growth, operating_margin, fcf_margin, roe or revenue."}
+    total = len(v)
+    v = v.sort_values(sort_by, ascending=False).head(int(top))
+    if with_prices and len(v):
+        v = ef.add_market_data(v, registry.last_prices(list(v["ticker"])))
+    keep = [c for c in ["ticker", "name", "exchange", "revenue", "revenue_growth", "operating_margin", "net_margin", "fcf", "roe",
+                        "market_cap", "pe", "ps", "fcf_yield", "ev_ebit"] if c in v]
+    rows = [{k: (_r(val) if isinstance(val, float) else val) for k, val in r.items()} for r in v[keep].to_dict("records")]
+    return {"fiscal_year": int(u["year"].iloc[0]), "companies_passing": total, "shown": len(rows), "sorted_by": sort_by,
+            "stocks": rows, "units": "revenue, fcf, market_cap in USD; growth/margins as fractions",
+            "source": "SEC EDGAR XBRL frames (fundamentals); Yahoo (prices)", "as_of": _now()}
+
+
 def _schema(props: dict, required: list) -> dict:
     return {"type": "object", "properties": props, "required": required}
 
@@ -271,7 +306,7 @@ TOOLS = {
     "get_quote": (get_quote, "Latest price and daily change for a ticker.", _schema({"symbol": SYM}, ["symbol"])),
     "get_price_performance": (get_price_performance, "Total return, volatility and max drawdown over a period.",
                               _schema({"symbol": SYM, "period": {"type": "string", "enum": ["1mo", "3mo", "6mo", "1y", "2y", "5y"]}}, ["symbol"])),
-    "get_fundamentals": (get_fundamentals, "Normalised annual revenue, operating income, net income, margin, free cash flow, net debt, equity (millions).",
+    "get_fundamentals": (get_fundamentals, "Normalised annual (US: SEC 10-K filings, up to ~15 years; others: Yahoo, ~4 years) revenue, operating income, net income, margin, free cash flow, net debt, equity (millions).",
                          _schema({"symbol": SYM}, ["symbol"])),
     "run_dcf": (run_dcf, "Discounted cash flow valuation with the terminal's default assumptions (local-currency risk-free rate net of default spread; terminal growth = 0.5% + the currency's long-run inflation, capped at risk-free); optionally override growth/terminal growth/ERP (fractions, e.g. 0.06).",
                 _schema({"symbol": SYM, "growth_years_1_5": {"type": "number"}, "terminal_growth": {"type": "number"},
@@ -300,6 +335,13 @@ TOOLS = {
                                "sector": {"type": "string", "enum": ["Technology", "Communication Services", "Consumer Cyclical", "Consumer Defensive", "Healthcare", "Financial Services", "Industrials", "Energy", "Basic Materials", "Utilities", "Real Estate"]},
                                "sort_by": {"type": "string", "enum": ["P/E", "EV/EBITDA", "P/B", "EV/Sales", "return", "market_cap"]},
                                "top": {"type": "integer"}, "base_currency": {"type": "string", "enum": ["USD", "ZAR", "EUR"]}}, [])),
+    "screen_us_stocks": (screen_us_stocks, "Screen ALL US-listed companies (incl. small caps) on SEC-filed fundamentals: revenue range ($m), growth, operating margin, positive free cash flow; adds price, market cap, P/E, FCF yield, EV/EBIT for the top results.",
+                         _schema({"min_revenue_m": {"type": "number"}, "max_revenue_m": {"type": "number"},
+                                  "min_growth": {"type": "number", "description": "fraction, e.g. 0.15"},
+                                  "min_operating_margin": {"type": "number", "description": "fraction"},
+                                  "positive_fcf": {"type": "boolean"},
+                                  "sort_by": {"type": "string", "enum": ["revenue_growth", "operating_margin", "fcf_margin", "roe", "revenue"]},
+                                  "top": {"type": "integer"}, "with_prices": {"type": "boolean"}}, [])),
     "get_custom_series": (get_custom_series, "Latest values of one of the user's own data sources (named on the Data & Export page).",
                           _schema({"name": {"type": "string"}, "last": {"type": "integer"}}, ["name"])),
     "search_news": (search_news, "Recent news headlines for a company, country or topic.",

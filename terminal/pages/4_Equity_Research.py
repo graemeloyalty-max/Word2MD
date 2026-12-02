@@ -19,20 +19,21 @@ c1, c2 = st.columns([3, 2])
 symbol = c1.text_input("Ticker (US, European, JSE or emerging market)", value=st.query_params.get("symbol", "SAP.DE"),
                        help="e.g. AAPL, SAP.DE, ASML.AS, SHEL.L · JSE: NPN.JO, SHP.JO, FSR.JO · Brazil PETR4.SA · India INFY.NS · "
                             "China 600519.SS · Mexico WALMEX.MX").strip().upper()
-use_edgar = c2.toggle("Extend US history with SEC EDGAR", value=False,
-                      help="Adds 10-K figures older than yfinance's ~4 years. US filers only. Needs your SEC User-Agent in Settings.")
 if not symbol:
     st.stop()
+us_mode = registry.us_statement_mode()
+c2.caption(f"US statements: **{registry.US_SOURCES[us_mode]}** (change in Settings)")
+if us_mode == "yahoo" and "@" not in settings.get("sec_user_agent", ""):
+    c2.caption("Add an SEC contact in Settings for ~15 years of official US filings instead of Yahoo's ~4.")
 
 try:
-    f = registry.fundamentals(symbol, use_edgar=use_edgar)
+    f = registry.fundamentals(symbol)
 except DataSourceError as exc:
-    if use_edgar:
-        st.warning(f"SEC EDGAR: {exc} Showing yfinance history only.")
-        f = registry.fundamentals(symbol)
-    else:
-        st.error(str(exc))
-        st.stop()
+    st.error(str(exc))
+    st.stop()
+for note in f.adjustments:
+    if note.startswith("SEC EDGAR unavailable"):
+        st.warning(note)
 
 inc, bal, cf = f.statements["income"], f.statements["balance"], f.statements["cashflow"]
 fin = f.financial_currency

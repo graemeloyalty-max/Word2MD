@@ -19,19 +19,29 @@ source = c2.selectbox(
     index=source_options.index(settings["data_source"]),
     help="auto = yfinance when reachable, otherwise the offline demo source.",
 )
-sec_ua = st.text_input(
-    "SEC EDGAR User-Agent (for longer US statement history)",
+c3, c4 = st.columns(2)
+sec_ua = c3.text_input(
+    "SEC EDGAR contact (User-Agent)",
     settings.get("sec_user_agent", ""),
     placeholder="Your Name your.email@example.com",
-    help="The SEC requires every request to name you and give a contact email. Stored only in data/settings.json on this machine.",
+    help="The SEC requires every request to name you and give a contact email. Stored only in data/settings.json on this machine, "
+         "and sent only to sec.gov. Without it, US statements come from Yahoo.",
+)
+us_opts = ["auto", *registry.US_SOURCES]
+us_mode = c4.selectbox(
+    "US financial statements", us_opts, index=us_opts.index(settings.get("us_statements", "auto")),
+    format_func=lambda k: "Auto: SEC EDGAR when a contact is set, else Yahoo" if k == "auto" else registry.US_SOURCES[k],
+    help="SEC EDGAR = the official 10-K filings: about 15 years and every US small cap. Yahoo = about 4 years. "
+         "If EDGAR fails for a company, the terminal falls back to Yahoo and says so.",
 )
 if st.button("Save preferences", type="primary"):
-    config.save_settings({"base_currency": base, "data_source": source, "sec_user_agent": sec_ua.strip()})
+    config.save_settings({"base_currency": base, "data_source": source, "sec_user_agent": sec_ua.strip(), "us_statements": us_mode})
     registry._yfinance_reachable.cache_clear()
     audit.log("settings.save", f"base={base}, source={source}")
     st.success("Saved.")
     st.rerun()
-st.caption(f"Active source right now: **{registry.active_source_name()}**")
+st.caption(f"Active source right now: **{registry.active_source_name()}** · US statements: **{registry.US_SOURCES[registry.us_statement_mode()]}**"
+           + ("" if "@" in settings.get("sec_user_agent", "") else " (add an SEC contact to use EDGAR)"))
 
 st.subheader("API keys")
 st.markdown(

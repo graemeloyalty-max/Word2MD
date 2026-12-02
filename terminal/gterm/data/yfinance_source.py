@@ -47,6 +47,23 @@ class YFinanceSource(DataSource):
         currency = self._currency(t)
         return PriceHistory(symbol, df, currency, self.name, datetime.now(timezone.utc))
 
+    def last_prices(self, symbols: list[str]) -> dict[str, float]:
+        """Latest close for many symbols in one batched download (used by the EDGAR screener)."""
+        import yfinance as yf
+
+        if not symbols:
+            return {}
+        try:
+            df = yf.download(symbols, period="5d", interval="1d", auto_adjust=False, progress=False, threads=True,
+                             group_by="column")
+        except Exception as exc:
+            raise DataSourceError(f"yfinance batch download failed: {exc}") from exc
+        if df is None or df.empty:
+            return {}
+        close = df["Close"] if isinstance(df.columns, pd.MultiIndex) else df[["Close"]].rename(columns={"Close": symbols[0]})
+        last = close.ffill().iloc[-1]
+        return {str(k): float(v) for k, v in last.items() if pd.notna(v) and v > 0}
+
     def _currency(self, t) -> str:
         # Keep Yahoo's case: "GBp" (pence) and "ZAc" (cents) differ from "GBP"/"ZAR" by 100x.
         try:
@@ -106,22 +123,29 @@ class YFinanceSource(DataSource):
         stale = cache.get(key, self.PROFILE_TTL_S)
         return {**stale, "_stale": True} if stale else {}
 
-    def get_fundamentals(self, symbol: str) -> Fundamentals:
+    def get_fundamentals(self, symbol: str, profile_only: bool = False) -> Fundamentals:
+        """profile_only: name, sector, price, shares and beta with empty statements (used when SEC EDGAR supplies them)."""
         t = self._ticker(symbol)
-        try:
-            inc, bal, cf = t.income_stmt, t.balance_sheet, t.cashflow
-        except Exception as exc:
-            raise DataSourceError(f"yfinance could not fetch statements for {symbol}: {exc}") from exc
-        if inc is None or inc.empty:
-            raise DataSourceError(f"yfinance has no financial statements for {symbol} (indices, FX and ETFs have none).")
-        stmts, notes = normalise(inc, bal, cf)
+        if profile_only:
+            empty = pd.DataFrame()
+            stmts, notes = {"income": empty, "balance": empty, "cashflow": empty}, []
+        else:
+            try:
+                inc, bal, cf = t.income_stmt, t.balance_sheet, t.cashflow
+            except Exception as exc:
+                raise DataSourceError(f"yfinance could not fetch statements for {symbol}: {exc}") from exc
+            if inc is None or inc.empty:
+                raise DataSourceError(f"yfinance has no financial statements for {symbol} (indices, FX and ETFs have none).")
+            stmts, notes = normalise(inc, bal, cf)
         info = self._info(t)
+        if profile_only and not info.get("quoteType"):
+            raise DataSourceError(f"yfinance has no profile for {symbol}.")
         price_ccy = self._currency(t)
         price = info.get("regularMarketPrice") or info.get("currentPrice")
         if not price:
             price = self.get_prices(symbol, "5d").last_close
         fin_ccy = info.get("financialCurrency") or normalise_currency(price_ccy)[0]
-        actual = self._statement_currency(info, stmts, fin_ccy)
+        actual = fin_ccy if profile_only else self._statement_currency(info, stmts, fin_ccy)
         if actual != fin_ccy:
             notes.append(f"Yahoo labels these statements {fin_ccy}, but their size matches {actual} (likely taken from a US "
                          f"filing such as a 20-F), so they are treated as {actual}.")

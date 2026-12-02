@@ -67,17 +67,66 @@ def quote(symbol: str, use_cache: bool = True) -> Quote:
     return result
 
 
-def fundamentals(symbol: str, use_edgar: bool = False, use_cache: bool = True) -> Fundamentals:
-    """Normalised statements. With use_edgar, US filers get older years from SEC EDGAR."""
-    symbol = symbol.strip().upper()
-    src = active_source_name()
+US_SOURCES = {"edgar": "SEC EDGAR first (official 10-K filings; Yahoo fills gaps)",
+              "yahoo+history": "Yahoo, plus older years from SEC EDGAR",
+              "yahoo": "Yahoo only"}
+
+
+def us_statement_mode() -> str:
+    """Which source supplies US statements. 'auto' (the default) = EDGAR when an SEC contact is set, otherwise Yahoo."""
+    s = config.load_settings()
+    mode = s.get("us_statements", "auto")
+    has_ua = "@" in (s.get("sec_user_agent") or "")
+    if mode == "auto":
+        return "edgar" if has_ua else "yahoo"
+    return mode if (has_ua or mode == "yahoo") else "yahoo"
+
+
+def _edgar_fundamentals(symbol: str, src: str, ua: str, use_cache: bool) -> Fundamentals:
+    """US company: statements from SEC EDGAR, profile and price from the market source, gaps filled from Yahoo."""
+    key = f"fund_edgar1|{src}|{symbol}"
+    if use_cache and (hit := cache.get(key, FUNDAMENTALS_TTL_S)) is not None:
+        return hit
+    stmts, notes, info = edgar_source.full_statements(edgar_source.company_facts(symbol, ua))
+    try:
+        y = _yahoo_fundamentals(symbol, src, use_cache)
+        stmts, filled = edgar_source.fill_gaps(stmts, y.statements)
+        if filled:
+            notes.append(f"{filled} missing value(s) filled from {y.source} for the same fiscal years.")
+        base = y
+    except DataSourceError:  # small caps Yahoo has no statements for: profile only
+        base = get_source(src).get_fundamentals(symbol, profile_only=True)
+    f = dataclasses.replace(base, statements=stmts, adjustments=notes, financial_currency="USD",
+                            source=f"SEC EDGAR + {base.source}", history_source=f"(10-K {info['years'][0]}–{info['years'][1]})")
+    cache.put(key, f)
+    return f
+
+
+def _yahoo_fundamentals(symbol: str, src: str, use_cache: bool) -> Fundamentals:
     key = f"fund2|{src}|{symbol}"  # v2: statement-currency check (Dec 2026)
     f = cache.get(key, FUNDAMENTALS_TTL_S) if use_cache else None
     if f is None:
         f = get_source(src).get_fundamentals(symbol)
         cache.put(key, f)
-    if use_edgar and src != "demo" and "." not in symbol:
-        ua = config.load_settings().get("sec_user_agent", "")
+    return f
+
+
+def fundamentals(symbol: str, use_edgar: bool | None = None, use_cache: bool = True) -> Fundamentals:
+    """Normalised statements. US companies come from SEC EDGAR when that's the chosen source (Settings), falling back to
+    Yahoo with a note if EDGAR fails. use_edgar=True forces 'Yahoo plus older EDGAR years' (kept for older callers)."""
+    symbol = symbol.strip().upper()
+    src = active_source_name()
+    mode = "yahoo+history" if use_edgar else us_statement_mode()
+    ua = config.load_settings().get("sec_user_agent", "")
+    us = src != "demo" and edgar_source.is_us_symbol(symbol)
+    if us and mode == "edgar":
+        try:
+            return _edgar_fundamentals(symbol, src, ua, use_cache)
+        except DataSourceError as exc:
+            f = _yahoo_fundamentals(symbol, src, use_cache)
+            return dataclasses.replace(f, adjustments=[f"SEC EDGAR unavailable ({exc}); statements from Yahoo."] + list(f.adjustments))
+    f = _yahoo_fundamentals(symbol, src, use_cache)
+    if us and mode == "yahoo+history":
         hist = edgar_source.fetch_history(symbol, ua)  # raises DataSourceError with a clear message
         stmts, note = edgar_source.merge_history(f.statements, hist)
         f = dataclasses.replace(f, statements=stmts, history_source=note)
@@ -93,6 +142,25 @@ def key_stats(symbol: str) -> KeyStats:
     result = get_source(src).get_key_stats(symbol)
     cache.put(key, result)
     return result
+
+
+def last_prices(symbols: list[str]) -> dict[str, float]:
+    """{symbol: latest close} for many symbols at once; cached 1 hour per symbol."""
+    out, missing = {}, []
+    for s in symbols:
+        hit = cache.get(f"lastpx|{s}", 3600)
+        if hit is not None:
+            out[s] = hit
+        else:
+            missing.append(s)
+    src = get_source()
+    if missing and hasattr(src, "last_prices"):
+        for i in range(0, len(missing), 100):  # batches of 100 keep Yahoo happy
+            got = src.last_prices(missing[i:i + 100])
+            for k, v in got.items():
+                cache.put(f"lastpx|{k}", v)
+            out.update(got)
+    return out
 
 
 def search(query: str) -> list[dict]:

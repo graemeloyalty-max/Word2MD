@@ -351,3 +351,28 @@ Kenya. A paid source (EODHD) would add longer history and frontier markets; the 
 - *Country risk*: the method above, with a worked example per currency.
 - **AI tools:** `get_country_snapshot("South Africa")` and `screen_stocks(market, sector, sort_by)`; the research team's Macro and
   Valuation agents use them.
+
+## SEC EDGAR as the main US source, in plain English
+**Why:** EDGAR holds the official 10-K figures companies file with the SEC: about 15 years of history and every US-listed
+company, small caps included. Yahoo has about 4 years and makes occasional errors. Both are free.
+
+**Turning it on:** Settings → *SEC EDGAR contact*: your name and email (the SEC requires it; it's sent only to sec.gov).
+*US financial statements* then defaults to "Auto": EDGAR when a contact is set, Yahoo otherwise.
+
+**How a US company is built:** statements from EDGAR (`gterm/data/edgar_source.py`), profile, price and beta from Yahoo, and any
+EDGAR gap filled from Yahoo for the same fiscal year (the page says how many). If EDGAR fails (e.g. a company that only files in
+IFRS, or Exxon's new 2026 SEC registration with no annual report yet), the page falls back to Yahoo and shows a warning.
+
+**Choices worth knowing (defend them this way):**
+- Companies change XBRL tags over time (e.g. revenue tag changed in 2018), so each year takes the first tag that has a value.
+- **Debt = borrowings + finance leases, not operating leases.** Under US GAAP, operating-lease payments are already deducted in
+  operating cash flow, so counting the liability as debt in a DCF would subtract them twice. Yahoo mostly includes operating leases
+  and leaves out Microsoft's ~$50bn of data-centre finance leases, so EDGAR debt differs from Yahoo's on purpose.
+- Where a company has no operating-income line (Chevron, J&J, Pfizer), it is approximated as pre-tax income + interest expense, with a note.
+- Cross-check against Yahoo on 30 companies, overlapping years: net income and operating cash flow 116/116 within 3%; revenue 109/116;
+  equity 106/116. Remaining gaps are definitional (depreciation scope, capex tags, banks).
+
+**US Screener (page 26):** EDGAR's "frames" API gives one figure for every filer per request. About 18 requests (cached 7 days)
+build ~5,300 listed companies. Filter by revenue range, growth, operating margin, positive FCF and profit, then add Yahoo prices
+for a shortlist (batched) to get market cap, P/E, P/S, P/B, FCF yield and EV/EBIT, filter by size band, chart growth vs EV/EBIT,
+and download a CSV. Growth needs prior-year revenue of at least $5m. **AI tool:** `screen_us_stocks(...)`.

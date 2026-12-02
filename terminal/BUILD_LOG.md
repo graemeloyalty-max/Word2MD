@@ -601,3 +601,24 @@ You asked "what is the emerging market condition in South Africa currently like?
 - **Live readings (2 Dec 2026):** JSE All Share −1.3% (rand) / −3.1% (USD) over a year; rand −1.9% vs USD; R209 8.71%. Turkey: BIST flat
   in lira but −16.7% in dollars. Shoprite DCF 169 R/share vs price 347 (cost of equity 14.5%, terminal growth 4%).
 - Tests: 208 passing (8 new). Browser: all four tabs and Equity Research (SHP.JO) load with no errors.
+
+---
+
+## Phase 8: SEC EDGAR as the main US source + US screener (2 Dec 2026)
+- You chose free sources over EODHD; EDGAR first because it's official, has ~15 years and covers every US small cap.
+- **Network:** the build sandbox blocked sec.gov, so www.sec.gov and data.sec.gov were added to the Claude environment's allowed hosts
+  (your codespace needs nothing). Test requests used a generic contact, not your details.
+- **Full statements** (`edgar_source.full_statements`): 23 lines from ~60 us-gaap tags, chosen per year in priority order (tags change
+  over time), 12-month periods only, latest filing wins for restated years, year-ends matched within 7 days (52/53-week years).
+  Output uses Yahoo's labels so the same normaliser and adjustments apply. Apple: 2012–2026 in 0.4 s from one 3.9 MB request.
+- **Cross-check vs Yahoo** (30 companies, 116 overlapping years): net income and OCF 100% within 3%; revenue 94%; equity 91%.
+  Debt was 23% at first. Investigation: the difference is operating leases (and Microsoft's finance leases). Decision: borrowings +
+  finance leases (operating-lease cost is already in OCF under US GAAP). Super Micro's convertible notes were missed; component tags
+  (convertibles, senior notes, credit lines) are now used where no aggregate debt tag exists. Unknown debt stays blank (not 0) so Yahoo can fill it.
+- **Edge cases:** Exxon re-registered under a new SEC number in 2026 (only 10-Qs so far) → falls back to Yahoo with a warning;
+  IFRS-only filers → Yahoo; small caps Yahoo has no statements for → EDGAR statements with a Yahoo profile.
+- **Setting** `us_statements`: auto / EDGAR first / Yahoo + older EDGAR years / Yahoo only. The old "Extend history" toggle is gone.
+- **Screener** (`edgar_frames.py`, page 26): ~18 frame requests → 5,328 listed companies in 9 s; prices batched from Yahoo
+  (100 per request, cached 1 h). First run showed growth of +23,000% from near-zero revenue → growth needs a $5m base; chart capped.
+- **AI:** `get_fundamentals` now returns up to 10 years of SEC data for US names; new `screen_us_stocks` (Valuation agent).
+- Tests: 214 passing (6 new, incl. a tag-switch fixture). Browser: screener with prices and Equity Research for Celsius (2015–2025).
