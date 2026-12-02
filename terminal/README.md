@@ -413,3 +413,5 @@ no clean free source found.
 - **If a fetch fails:** the last good value (up to 30 days old) is used and labelled "last good value", then the placeholder.
 - **Fixed on the way:** saving the Settings form used to wipe settings saved elsewhere (dashboard widgets, AI model). Now only the
   fields you change are updated.
+- **China:** the CFETS government bond yield curve from ChinaMoney (the interbank market operator), with the Ministry of Finance /
+  ChinaBond curve page as a backup. Both gave 1.55% for 10 years on 2 Dec 2026. No key. Indonesia is still a placeholder (set your own).

@@ -10,8 +10,8 @@ against his latest update and edit them on the page; they are inputs, not facts.
 
 Risk-free rates are live where a free source exists: USD (^TNX), EUR (ECB AAA curve),
 ZAR (SARB, R209 2036 bond), BRL (Tesouro Direto NTN-F ~10y), TRY (central bank EVDS, ~10y
-principal strip; free key), INR and 16 more currencies through FRED's OECD series. Others
-(e.g. CNY, IDR) use labelled placeholders. Any currency can be overridden in Settings; if a
+principal strip; free key), CNY (CFETS/ChinaMoney, MoF curve backup), INR and 16 more currencies through FRED's OECD series. Others
+(e.g. IDR) use labelled placeholders. Any currency can be overridden in Settings; if a
 live fetch fails, the last good value (up to 30 days old) is used and labelled.
 For a riskier issuer the default spread (≈ CRP ÷ 1.5) is subtracted, so the CRP isn't
 counted twice. Terminal growth defaults to 0.5% real growth plus the currency's
@@ -125,6 +125,9 @@ def _fetch_live_yield(currency: str) -> tuple[float, str] | None:
     from ..data.base import DataSourceError
 
     try:
+        if currency == "CNY":
+            y, src, d = macro.china_10y()
+            return y / 100, f"China 10y government yield {y:.2f}% on {d:%Y-%m-%d} ({src})"
         if currency == "TRY":
             y, bond, d = macro.turkey_10y()
             return y / 100, f"Turkey {bond}: zero-coupon yield {y:.2f}% on {d:%Y-%m-%d} (central bank EVDS)"

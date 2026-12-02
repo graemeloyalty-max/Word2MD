@@ -221,3 +221,15 @@ def test_evds_without_key_is_a_clear_error(monkeypatch):
     monkeypatch.setattr(config, "get_key", lambda name: None)
     with pytest.raises(macro.DataSourceError, match="EVDS API key"):
         macro._evds("serieList/type=json&code=x", 60)
+
+
+def test_china_parsers():
+    from gterm.data import macro
+
+    payload = {"records": [{"newDateValueCN": "2026-12-02", "yearTermStr": "7.0", "maturityYieldStr": "1.3772"},
+                           {"newDateValueCN": "2026-12-02", "yearTermStr": "10.0", "maturityYieldStr": "1.5511"}]}
+    assert macro.parse_chinamoney(payload) == (1.5511, macro.pd.Timestamp("2026-12-02"))
+    html = "<td>2026-12-02</td><td>3Mo</td><td>1.18</td> <td>7Yr</td><td>1.38</td><td>10Yr</td><td>1.55</td><td>-1.17</td>"
+    assert macro.parse_mof_curve(html) == (1.55, macro.pd.Timestamp("2026-12-02"))
+    with pytest.raises(macro.DataSourceError):
+        macro.parse_chinamoney({"records": []})

@@ -660,3 +660,9 @@ You asked "what is the emerging market condition in South Africa currently like?
 - **Bug found while adding the override:** `config.save_settings` replaced the whole settings file, so pressing "Save preferences"
   reset dashboard widgets and the AI model choice. It now merges. Regression test added.
 - Tests: 227 passing.
+
+### China 10-year yield (2 Dec 2026)
+- ChinaBond's detailed curve endpoint refused direct requests (405), but its Ministry of Finance curve page and CFETS's ChinaMoney
+  JSON both load. `macro.china_10y` reads ChinaMoney first (clean JSON, curve CYCC000), falls back to parsing the MoF page.
+  Cross-check: both 1.55% on 2026-12-02. Hosts added to the Claude environment: yield.chinabond.com.cn, www.chinabond.com.cn,
+  www.chinamoney.com.cn. Tests: 228 passing.

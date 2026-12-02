@@ -274,6 +274,44 @@ def turkey_10y() -> tuple[float, str, pd.Timestamp]:
     return y, f"{pick['isin']} principal strip, matures {pick['maturity']:%b %Y}", when
 
 
+# ---------------------------------------------------------------- China (CFETS / ChinaMoney; Ministry of Finance curve as backup)
+
+CHINAMONEY_URL = ("https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/ClsYldCurvHis?lang=EN&reference=1&bondType=CYCC000"
+                  "&startDate={start}&endDate={end}&termId=10&pageNum=1&pageSize=15")
+MOF_CURVE_URL = "https://yield.chinabond.com.cn/cbweb-czb-web/czb/moreInfo?locale=en_US&nameType=1"
+
+
+def parse_chinamoney(payload: dict) -> tuple[float, pd.Timestamp]:
+    """CFETS government bond yield curve JSON -> (10-year yield %, date)."""
+    for r in payload.get("records", []):
+        if r.get("yearTermStr") in ("10.0", "10") and r.get("maturityYieldStr") not in (None, "", "---"):
+            return float(r["maturityYieldStr"]), pd.Timestamp(r["newDateValueCN"])
+    raise DataSourceError("ChinaMoney curve has no 10-year point")
+
+
+def parse_mof_curve(html: str) -> tuple[float, pd.Timestamp]:
+    """Ministry of Finance (ChinaBond) curve page -> (10-year yield %, date). Reads the table text: '2026-12-02 3Mo 1.18 … 10Yr 1.55'."""
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    m = re.search(r"(\d{4}-\d{2}-\d{2}) 3Mo .*? 10Yr (\d+\.\d+)", text)
+    if not m:
+        raise DataSourceError("Couldn't read the 10-year yield from the Ministry of Finance curve page")
+    return float(m.group(2)), pd.Timestamp(m.group(1))
+
+
+def china_10y() -> tuple[float, str, pd.Timestamp]:
+    end = _now().date()
+    try:
+        url = CHINAMONEY_URL.format(start=(end - pd.Timedelta(days=10)).isoformat(), end=end.isoformat())
+        y, d = parse_chinamoney(json.loads(_get(url, 6 * 3600)))
+        return y, "CFETS government bond curve (ChinaMoney)", d
+    except (DataSourceError, ValueError, KeyError) as first:
+        try:
+            y, d = parse_mof_curve(_get(MOF_CURVE_URL, 6 * 3600).decode("utf-8", "ignore"))
+            return y, "Ministry of Finance / ChinaBond curve", d
+        except DataSourceError as second:
+            raise DataSourceError(f"China yield: ChinaMoney failed ({first}); MoF page failed ({second})") from second
+
+
 # ---------------------------------------------------------------- World Bank
 
 def parse_worldbank(payload: list) -> tuple[pd.Series, str]:
