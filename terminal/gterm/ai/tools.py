@@ -120,11 +120,51 @@ def get_quality_score(symbol: str) -> dict:
 
 
 def get_macro_indicator(indicator: str, country: str, source: str = "World Bank") -> dict:
-    ms = macro.country_indicator(indicator, country, source)
+    note = None
+    try:
+        ms = macro.country_indicator(indicator, country, source)
+    except DataSourceError as exc:
+        if source != "IMF":
+            raise
+        ms = macro.country_indicator(indicator, country, "World Bank")  # IMF unreachable or missing: actuals instead
+        note = f"IMF unavailable ({str(exc)[:80]}); World Bank actuals used instead, so no forecasts."
     s = ms.series.tail(8)
-    return {"indicator": indicator, "country": country, "units": ms.units, "values": {str(d.year): _r(v, 2) for d, v in s.items()},
-            "includes_forecasts_from": f"{ms.forecast_from:%Y}" if ms.forecast_from is not None else None,
-            "source": ms.source, "url": ms.url, "as_of": _now()}
+    out = {"indicator": indicator, "country": country, "units": ms.units, "values": {str(d.year): _r(v, 2) for d, v in s.items()},
+           "includes_forecasts_from": f"{ms.forecast_from:%Y}" if ms.forecast_from is not None else None,
+           "source": ms.source, "url": ms.url, "as_of": _now()}
+    if note:
+        out["note"] = note
+    return out
+
+
+EM_PEERS = ["South Africa", "Brazil", "India", "China"]
+
+
+def compare_countries(indicator: str, countries: list | None = None) -> dict:
+    """Latest values of one indicator for several countries (default: South Africa vs emerging-market peers)."""
+    rows, errors = {}, {}
+    for c in countries or EM_PEERS:
+        try:
+            ms = macro.country_indicator(indicator, c, "World Bank")
+            s = ms.series.dropna()
+            if s.empty:
+                errors[c] = "no data for this indicator"
+                continue
+            rows[c] = {"latest": _r(s.iloc[-1], 2), "year": int(s.index[-1].year),
+                       "5y_average": _r(s.tail(5).mean(), 2), "previous": _r(s.iloc[-2], 2) if len(s) > 1 else None}
+        except (DataSourceError, KeyError) as exc:
+            errors[c] = str(exc)[:100]
+    out = {"indicator": indicator, "units": macro.INDICATORS[indicator][2], "countries": rows, "source": "World Bank", "as_of": _now()}
+    if errors:
+        out["errors"] = errors
+    return out
+
+
+def get_sarb_rates() -> dict:
+    """South African Reserve Bank's current headline rates (repo, prime, CPI, bond yields, ZARONIA…)."""
+    df, url = macro.sarb_rates()
+    return {"rates": [{"indicator": r.Indicator, "value": _r(r.Value, 4), "date": f"{r.Date:%Y-%m-%d}" if r.Date == r.Date else None}
+                      for r in df.itertuples()], "source": "South African Reserve Bank", "url": url, "as_of": _now()}
 
 
 def get_policy_rate(bank: str) -> dict:
@@ -176,6 +216,11 @@ TOOLS = {
                             _schema({"indicator": {"type": "string", "enum": list(macro.INDICATORS)},
                                      "country": {"type": "string", "enum": list(macro.COUNTRIES)},
                                      "source": {"type": "string", "enum": ["World Bank", "IMF"]}}, ["indicator", "country"])),
+    "compare_countries": (compare_countries, "Compare one macro indicator across countries (latest, previous, 5-year average). Defaults to South Africa vs Brazil, India, China.",
+                          _schema({"indicator": {"type": "string", "enum": list(macro.INDICATORS)},
+                                   "countries": {"type": "array", "items": {"type": "string", "enum": list(macro.COUNTRIES)}}}, ["indicator"])),
+    "get_sarb_rates": (get_sarb_rates, "South African Reserve Bank current rates: repo (policy) rate, prime, CPI, government bond yields, ZARONIA.",
+                       _schema({}, [])),
     "get_policy_rate": (get_policy_rate, "Latest central bank policy rate.",
                         _schema({"bank": {"type": "string", "enum": list(macro.POLICY_RATES)}}, ["bank"])),
     "get_custom_series": (get_custom_series, "Latest values of one of the user's own data sources (named on the Data & Export page).",
@@ -209,3 +254,5 @@ def execute(name: str, args: dict) -> dict:
         return {"error": f"Bad arguments for {name}: {exc}"}
     except (DataSourceError, ValueError) as exc:
         return {"error": str(exc)}
+    except Exception as exc:  # never let one tool crash the whole answer: report it to the model instead
+        return {"error": f"{name} failed unexpectedly: {type(exc).__name__}: {str(exc)[:150]}"}

@@ -524,3 +524,21 @@ volatility surface on free options data. **Cost:** nothing new.
 ### Tests: 192 passing (23 new)
 
 **Phase 6 status:** complete except maritime data, which waits on an aisstream.io key.
+
+---
+
+## Fixes from your first codespace question (2 Dec 2026)
+
+You asked "what is the emerging market condition in South Africa currently like?" in your codespace. Issues found:
+1. **The SARB repo rate wasn't available to the AI** (only on the Macro page). → New tool `get_sarb_rates`.
+2. **No comparison with other emerging markets**, though the question asked for one. → New tool `compare_countries` (latest, previous
+   and 5-year average for South Africa vs Brazil, India, China by default), plus a system-prompt line asking for peer comparisons
+   and the SARB rate on South Africa questions. Both tools also go to the research team's Macro specialist.
+3. **IMF and FRED calls failed in your codespace** (they work from the build sandbox, so it's something in the codespace's network;
+   error text requested). → IMF requests now fall back to World Bank actuals automatically and say so.
+4. **Live re-test found a crash:** `compare_countries` hit a country with no data (empty series) and the exception escaped, stopping the
+   whole answer. → Empty series are reported per country, and **any unexpected tool error is now returned to the model as an error
+   message**, never raised.
+- Re-run of the same question: SARB repo 7.25% and prime 10.75%, October 2026 CPI 5.2% (SARB), growth 1.11% vs India 7.57% / China 4.96% /
+  Brazil 2.29%, debt 82.8% of GDP vs Brazil 81.9%; zero failed tool calls.
+- Tests: 195 passing.

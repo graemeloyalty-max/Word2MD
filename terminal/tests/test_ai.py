@@ -184,3 +184,44 @@ def test_groq_retries_once_when_model_invents_a_tool(monkeypatch):
     t = GroqProvider().chat("m", "sys", [{"role": "user", "text": "q"}], TOOLS)
     assert t.text == "ok" and len(sent) == 2
     assert "ONLY these tools: get_quote" in sent[1]["messages"][0]["content"]
+
+
+def test_imf_failure_falls_back_to_world_bank(monkeypatch):
+    import pandas as pd
+    from gterm.ai import tools as t
+    from gterm.data import macro
+    from gterm.data.base import DataSourceError
+
+    def fake(indicator, country, source="World Bank"):
+        if source == "IMF":
+            raise DataSourceError("www.imf.org request failed: timed out")
+        return macro.MacroSeries("x", "t", "%", pd.Series([1.0, 2.0], index=pd.to_datetime(["2024-12-31", "2025-12-31"])), "World Bank", "u", macro._now())
+
+    monkeypatch.setattr(macro, "country_indicator", fake)
+    out = t.execute("get_macro_indicator", {"indicator": "Real GDP growth", "country": "South Africa", "source": "IMF"})
+    assert out["source"] == "World Bank" and "IMF unavailable" in out["note"] and out["values"]["2025"] == 2.0
+    cmp_ = t.execute("compare_countries", {"indicator": "Real GDP growth"})
+    assert set(cmp_["countries"]) == {"South Africa", "Brazil", "India", "China"} and cmp_["countries"]["Brazil"]["latest"] == 2.0
+
+
+def test_sarb_tool(monkeypatch):
+    import pandas as pd
+    from gterm.ai import tools as t
+    from gterm.data import macro
+
+    monkeypatch.setattr(macro, "sarb_rates", lambda: (pd.DataFrame({"Indicator": ["SARB Policy Rate"], "Value": [7.25],
+                                                                    "Date": pd.to_datetime(["2026-11-24"])}), "https://sarb"))
+    out = t.execute("get_sarb_rates", {})
+    assert out["rates"][0] == {"indicator": "SARB Policy Rate", "value": 7.25, "date": "2026-11-24"}
+    assert out["source"] == "South African Reserve Bank"
+
+
+def test_unexpected_tool_errors_are_reported_not_raised(monkeypatch):
+    from gterm.ai import tools as t
+
+    def boom(symbol):
+        raise IndexError("out of bounds")
+
+    monkeypatch.setitem(t.TOOLS, "get_quote", (boom, "d", t.TOOLS["get_quote"][2]))
+    out = t.execute("get_quote", {"symbol": "X"})
+    assert "failed unexpectedly: IndexError" in out["error"]
