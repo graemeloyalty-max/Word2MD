@@ -34,8 +34,12 @@ us_mode = c4.selectbox(
     help="SEC EDGAR = the official 10-K filings: about 15 years and every US small cap. Yahoo = about 4 years. "
          "If EDGAR fails for a company, the terminal falls back to Yahoo and says so.",
 )
+eu = st.toggle("European companies: add official ESEF annual reports (filings.xbrl.org)", settings.get("eu_filings", True),
+               help="Adds older years and fills gaps in Yahoo's statements for EU/UK-listed companies (not Germany, Switzerland "
+                    "or Norway). First load of a company downloads 2-3 reports (~5 s), then it's cached for 30 days.")
 if st.button("Save preferences", type="primary"):
-    config.save_settings({"base_currency": base, "data_source": source, "sec_user_agent": sec_ua.strip(), "us_statements": us_mode})
+    config.save_settings({"base_currency": base, "data_source": source, "sec_user_agent": sec_ua.strip(), "us_statements": us_mode,
+                          "eu_filings": eu})
     registry._yfinance_reachable.cache_clear()
     audit.log("settings.save", f"base={base}, source={source}")
     st.success("Saved.")

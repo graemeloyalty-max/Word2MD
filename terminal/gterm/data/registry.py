@@ -8,7 +8,7 @@ import dataclasses
 from functools import lru_cache
 
 from ..core import cache, config
-from . import edgar_source
+from . import edgar_source, esef_source
 from .base import DataSource, DataSourceError, Fundamentals, KeyStats, Ownership, PriceHistory, Quote
 from .demo_source import DemoSource
 from .yfinance_source import YFinanceSource
@@ -111,6 +111,41 @@ def _yahoo_fundamentals(symbol: str, src: str, use_cache: bool) -> Fundamentals:
     return f
 
 
+def _with_esef(symbol: str, src: str, use_cache: bool) -> Fundamentals:
+    """European company: Yahoo statements plus official ESEF filings (older years, gaps). ESEF alone if Yahoo has none."""
+    try:
+        f = _yahoo_fundamentals(symbol, src, use_cache)
+    except DataSourceError as yerr:
+        try:
+            f = get_source(src).get_fundamentals(symbol, profile_only=True)
+        except DataSourceError:
+            raise yerr from None
+        if f.country not in esef_source.COVERED:
+            raise yerr
+    if f.country not in esef_source.COVERED:
+        return f
+    try:
+        lei, matched, score = esef_source.find_lei(symbol, f.name)
+        stmts, notes, info = esef_source.statements(lei)
+    except DataSourceError as exc:
+        if not any(f.statements[k].shape[1] for k in f.statements):
+            raise
+        return dataclasses.replace(f, adjustments=list(f.adjustments) + [f"ESEF filings not used: {exc}"])
+    if info["currency"] and info["currency"] != f.financial_currency and any(f.statements[k].shape[1] for k in f.statements):
+        return dataclasses.replace(f, adjustments=list(f.adjustments) + [
+            f"ESEF filings are in {info['currency']}, Yahoo's statements in {f.financial_currency}: not combined."])
+    merged, added, filled, held = esef_source.merge(f.statements, stmts)
+    msg = [f"Official ESEF annual reports (filings.xbrl.org, LEI {lei} = {matched}): "
+           + (f"added {', '.join(map(str, added))}" if added else "no extra years") + f"; {filled} blank value(s) filled."]
+    if held:
+        msg.append(f"ESEF lines not spliced onto older years because they disagree with Yahoo by >10% in a shared year "
+                   f"(the company changed its definition): {', '.join(sorted(set(held)))}.")
+    fin = f.financial_currency if any(f.statements[k].shape[1] for k in f.statements) else (info["currency"] or f.financial_currency)
+    hist = f"+ ESEF ({min(added)}–{max(added)})" if added else "+ ESEF"
+    return dataclasses.replace(f, statements=merged, adjustments=list(f.adjustments) + msg, financial_currency=fin,
+                               history_source=hist, source=f.source)
+
+
 def fundamentals(symbol: str, use_edgar: bool | None = None, use_cache: bool = True) -> Fundamentals:
     """Normalised statements. US companies come from SEC EDGAR when that's the chosen source (Settings), falling back to
     Yahoo with a note if EDGAR fails. use_edgar=True forces 'Yahoo plus older EDGAR years' (kept for older callers)."""
@@ -125,6 +160,8 @@ def fundamentals(symbol: str, use_edgar: bool | None = None, use_cache: bool = T
         except DataSourceError as exc:
             f = _yahoo_fundamentals(symbol, src, use_cache)
             return dataclasses.replace(f, adjustments=[f"SEC EDGAR unavailable ({exc}); statements from Yahoo."] + list(f.adjustments))
+    if not us and src != "demo" and config.load_settings().get("eu_filings", True):
+        return _with_esef(symbol, src, use_cache)
     f = _yahoo_fundamentals(symbol, src, use_cache)
     if us and mode == "yahoo+history":
         hist = edgar_source.fetch_history(symbol, ua)  # raises DataSourceError with a clear message

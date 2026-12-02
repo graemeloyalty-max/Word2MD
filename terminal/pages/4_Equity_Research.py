@@ -8,7 +8,7 @@ from gterm.analysis import country as ctry
 from gterm.analysis import dcf, multiples, quality
 from gterm.core import config, fx, indicators
 from gterm.core.statements import LABELS, latest, series
-from gterm.data import registry
+from gterm.data import esef_source, registry
 from gterm.data.base import DataSourceError
 
 ui.page_setup("Equity Research", "🔬")
@@ -81,6 +81,14 @@ with t_stat:
         for n in f.adjustments or ["None needed."]:
             st.markdown(f"- {n}")
         st.caption("Full rules: gterm/core/statements.py and the README.")
+        if f.country in esef_source.COVERED:
+            cur = esef_source._overrides().get(symbol, "")
+            lei_in = st.text_input("ESEF company (LEI) override: if the matched filer above is wrong, paste the right LEI "
+                                   "(search gleif.org); leave blank for automatic matching", cur, key=f"lei_{symbol}")
+            if lei_in.strip() != cur and st.button("Save LEI", key=f"lei_save_{symbol}"):
+                esef_source.set_override(symbol, lei_in)
+                st.success("Saved: it's used from the next load of this company.")
+                st.rerun()
 
 # ---------------------------------------------------------------- DCF
 with t_dcf:
