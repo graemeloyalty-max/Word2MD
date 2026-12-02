@@ -542,3 +542,15 @@ You asked "what is the emerging market condition in South Africa currently like?
 - Re-run of the same question: SARB repo 7.25% and prime 10.75%, October 2026 CPI 5.2% (SARB), growth 1.11% vs India 7.57% / China 4.96% /
   Brazil 2.29%, debt 82.8% of GDP vs Brazil 81.9%; zero failed tool calls.
 - Tests: 195 passing.
+
+### IMF/FRED failing in the codespace: root cause and fix
+- In your codespace, curl reached both sites (200), but the terminal's own request to the IMF got **HTTP 403**. Your test of three client
+  names (User-Agents) showed: the IMF refuses the terminal's custom name (403) and FRED silently drops it (000), while both accept Python's
+  standard `Python-urllib` name. Checked from the build sandbox: every other data source also accepts the standard name, **except
+  Polymarket's price server**, which (like Groq, via Cloudflare) refuses it and accepts the custom one.
+- Fix (`gterm/data/macro.py`, `gterm/custom_data.py`): try the standard name first, fall back to the custom name, and remember per host which
+  worked. The AI providers keep the custom name (Groq requires it).
+- **Misleading message fixed:** every 403 used to say "The network blocked this host: add it to the allowed domains", which is wrong in a
+  codespace (no allow-list). Now that hint appears only when the Claude sandbox's proxy refuses a host; a website's own refusal says
+  "The website refused the request"; 429 says rate-limited.
+- Verified from the sandbox: IMF (forecast to 2031), FRED, World Bank, ECB, SARB and Polymarket history all load. Tests: 196 passing.

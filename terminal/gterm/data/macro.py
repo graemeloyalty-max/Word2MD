@@ -48,33 +48,62 @@ class MacroSeries:
         return s.index[-1], float(s.iloc[-1])
 
 
+# Websites disagree about which client name (User-Agent) they accept. Tested from a GitHub Codespace (Dec 2026):
+# the IMF (403) and FRED (dropped connection) refuse a custom name but accept Python's standard one, while
+# Polymarket's price server (Cloudflare) refuses the standard name and accepts the custom one. So: try the standard
+# name first, fall back to the custom one, and remember per host which worked.
+_UA_CHOICE: dict[str, str | None] = {}
+
+
+def _is_proxy_refusal(exc) -> bool:
+    """The Claude sandbox's network refused the host (not the website itself)."""
+    return "Tunnel connection failed" in str(exc) or "agent proxy" in str(exc)
+
+
+def _open(url: str, ua: str | None) -> bytes:
+    headers = {"Accept": "*/*"}
+    if ua:
+        headers["User-Agent"] = ua
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=45) as r:
+        return r.read()
+
+
 def _get(url: str, ttl_s: float = TTL_S) -> bytes:
-    """Download with caching. Retries once on a timeout or dropped connection (slow public APIs),
-    but not on refusals (403 blocked host, 429 rate limit), where a retry can't help."""
+    """Download with caching. Tries the standard and the custom client name (see above), retries once on a
+    timeout, and gives a message that says who refused: the website, a rate limit, or the sandbox network."""
     key = f"macro|{url}"
     if (hit := cache.get(key, ttl_s)) is not None:
         return hit
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    host = urllib.parse.urlparse(url).hostname or ""
+    known = _UA_CHOICE.get(host, "?")
+    order = [known] if known != "?" else [None, USER_AGENT]
+    order += [u for u in (None, USER_AGENT) if u not in order]
     last_exc = None
-    for attempt in range(2):
-        try:
-            with urllib.request.urlopen(req, timeout=45) as r:
-                body = r.read()
-            cache.put(key, body)
-            return body
-        except urllib.error.HTTPError as exc:
-            last_exc = exc
-            break
-        except Exception as exc:  # timeouts, resets
-            last_exc = exc
-            if "403" in str(exc) or "Tunnel" in str(exc):
-                break
-    host = urllib.parse.urlparse(url).hostname
+    for ua in order:
+        for attempt in range(2):
+            try:
+                body = _open(url, ua)
+                _UA_CHOICE[host] = ua
+                cache.put(key, body)
+                return body
+            except urllib.error.HTTPError as exc:
+                last_exc = exc
+                break  # a definite answer from the site: try the other client name, don't repeat this one
+            except Exception as exc:  # timeouts, resets, dropped connections
+                last_exc = exc
+                if _is_proxy_refusal(exc):
+                    break
+        if last_exc is not None and _is_proxy_refusal(last_exc):
+            break  # the network refuses the host whatever name we send
+        if isinstance(last_exc, urllib.error.HTTPError) and last_exc.code == 429:
+            break  # rate limit: another name won't help
     msg = str(last_exc)
-    if "403" in msg or "Tunnel" in msg:
+    if _is_proxy_refusal(last_exc):
         hint = " The network blocked this host: add it to the allowed domains."
-    elif "429" in msg:
+    elif isinstance(last_exc, urllib.error.HTTPError) and last_exc.code == 429:
         hint = " The service is rate-limiting requests: try again in a few minutes."
+    elif isinstance(last_exc, urllib.error.HTTPError) and last_exc.code in (401, 403):
+        hint = " The website refused the request (it may block automated access from cloud servers)."
     else:
         hint = ""
     raise DataSourceError(f"{host} request failed: {msg}.{hint}") from last_exc

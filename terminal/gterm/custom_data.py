@@ -90,13 +90,25 @@ def get_source(name: str) -> CustomSource:
 def fetch_url(url: str) -> bytes:
     if not url.lower().startswith(("http://", "https://")):
         raise CustomDataError("Only http(s) web addresses are allowed.")
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            data = r.read(MAX_BYTES + 1)
-    except Exception as exc:
-        hint = " The network blocked this host: add it to the allowed domains." if "Tunnel" in str(exc) or "403" in str(exc) else ""
-        raise CustomDataError(f"Download failed: {exc}.{hint}") from exc
+    data, last = None, None
+    for ua in (None, USER_AGENT):  # sites differ on which client name they accept (see data/macro.py)
+        headers = {"User-Agent": ua} if ua else {}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
+                data = r.read(MAX_BYTES + 1)
+            break
+        except Exception as exc:
+            last = exc
+            if "Tunnel connection failed" in str(exc):
+                break
+    if data is None:
+        if "Tunnel connection failed" in str(last):
+            hint = " The network blocked this host: add it to the allowed domains."
+        elif "403" in str(last) or "401" in str(last):
+            hint = " The website refused the request."
+        else:
+            hint = ""
+        raise CustomDataError(f"Download failed: {last}.{hint}") from last
     if len(data) > MAX_BYTES:
         raise CustomDataError("Response is larger than 20 MB.")
     return data

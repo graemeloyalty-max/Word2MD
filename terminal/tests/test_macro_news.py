@@ -112,3 +112,33 @@ def test_to_frame_dedupes_and_sorts():
 
 def test_plain_query_for_google_fallback():
     assert news.plain_query('sourcecountry:southafrica (economy OR "rand")') == "economy OR rand"
+
+
+def test_client_name_fallback_and_honest_messages(monkeypatch):
+    import urllib.error
+
+    calls = []
+
+    def fake_open(url, ua):
+        calls.append(ua)
+        if "imf" in url and ua is not None:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+        if "clob" in url and ua is None:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+        if "blocked" in url:
+            raise OSError("Tunnel connection failed: 403 Forbidden (agent proxy: no rule allows this host)")
+        if "refuses" in url:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+        return b"ok"
+
+    monkeypatch.setattr(macro, "_open", fake_open)
+    macro._UA_CHOICE.clear()
+    assert macro._get("https://www.imf.org/a", 0) == b"ok" and calls == [None]  # standard name first
+    calls.clear()
+    assert macro._get("https://clob.polymarket.com/a", 0) == b"ok" and calls == [None, macro.USER_AGENT]  # falls back
+    calls.clear()
+    assert macro._get("https://clob.polymarket.com/b", 0) == b"ok" and calls == [macro.USER_AGENT]  # remembered
+    with pytest.raises(DataSourceError, match="add it to the allowed domains"):
+        macro._get("https://blocked.example/x", 0)
+    with pytest.raises(DataSourceError, match="website refused"):
+        macro._get("https://refuses.example/x", 0)
