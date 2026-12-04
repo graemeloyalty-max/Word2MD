@@ -98,7 +98,7 @@ KNOWN_SUFFIXES = {".PA", ".DE", ".L", ".AS", ".SW", ".BR", ".MC", ".MI", ".ST", 
 
 def yahoo_symbol(ticker: str, suffix: str) -> str:
     """'BT.A' + '.L' -> 'BT-A.L'; 'SIX: BAER' -> 'BAER.SW'; 'ATCO A' -> 'ATCO-A.ST'; already-suffixed tickers kept."""
-    t = str(ticker).strip().upper()
+    t = re.split(r"\s*[/,]\s*", str(ticker).strip().upper())[0]  # "LISN / LISP": first share class
     t = re.sub(r"^[A-Z ]+:\s*", "", t)  # exchange prefix like "LSE: " or "SIX: "
     t = re.sub(r"\[.*?\]", "", t).strip()
     if t.endswith(suffix.upper()):
@@ -110,19 +110,53 @@ def yahoo_symbol(ticker: str, suffix: str) -> str:
     return t + suffix
 
 
-def resolve_by_search(query: str, suffix: str) -> str | None:
-    """Yahoo search for a name or ISIN, keeping only results on the right exchange."""
+LEGAL_WORDS = r"\b(AG|SE|KGaA|& Co\.?|Co\.|N\.?V\.?|S\.?A\.?|S\.p\.A\.|SpA|plc|PLC|ASA|AB|Oyj|A/S|Group|Holding|Holdings|Strahlen- und Medizintechnik)\b"
+
+
+def name_variants(name: str) -> list[str]:
+    """Yahoo's search fails on umlauts and legal suffixes ('Dürr AG' -> nothing, 'Durr' -> found): try simpler spellings."""
+    base = re.sub(r"\(.*?\)", "", name).strip()
+    core = re.sub(r"\s+", " ", re.sub(LEGAL_WORDS, "", base)).strip(" ,.&-")
+    out = [base, core]
+    for v in (core, base):
+        out.append(v.translate(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})))
+        out.append(v.translate(str.maketrans({"ä": "a", "ö": "o", "ü": "u", "Ä": "A", "Ö": "O", "Ü": "U", "ß": "ss", "é": "e", "è": "e"})))
+    out.append(core.split(" ")[0] if core else "")
+    seen, res = set(), []
+    for v in out:
+        if v and len(v) > 2 and v not in seen:
+            seen.add(v)
+            res.append(v)
+    return res
+
+
+def resolve_by_search(query: str, suffix: str | None, pause: float = 1.5) -> str | None:
+    """Yahoo search for a name or ISIN, keeping only equities on the right exchange (suffix=None: any main European exchange)."""
     import yfinance as yf
 
-    try:
-        quotes = yf.Search(query, max_results=8, news_count=0).quotes
-    except Exception:
-        return None
-    for q in quotes:
-        sym = q.get("symbol", "")
-        if sym.upper().endswith(suffix.upper()) and q.get("quoteType") in (None, "EQUITY"):
-            return sym
+    wanted = [suffix.upper()] if suffix else [s.upper() for s in KNOWN_SUFFIXES if s not in (".F", ".XETRA")]
+    for q in ([query] if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{10}", query or "") else name_variants(query)):
+        try:
+            quotes = yf.Search(q, max_results=10, news_count=0).quotes
+        except Exception:
+            quotes = []
+        for q2 in quotes:
+            sym = q2.get("symbol", "")
+            if any(sym.upper().endswith(w) for w in wanted) and q2.get("quoteType") in (None, "EQUITY"):
+                return sym
+        time.sleep(pause)
     return None
+
+
+def trades_now(symbol: str) -> bool:
+    """Any trading in the last month? Stale index lists on Wikipedia still name companies taken private years ago."""
+    from .data import registry
+
+    try:
+        h = registry.prices(symbol, "1mo")
+        return len(h.frame) > 0
+    except Exception:
+        return False
 
 
 def universe(indices: dict = EUROPE, log=print) -> pd.DataFrame:
@@ -141,6 +175,8 @@ def universe(indices: dict = EUROPE, log=print) -> pd.DataFrame:
         tick_col = next((c for c in t.columns if re.search(r"ticker|symbol|code", c)), None)
         isin_col = next((c for c in t.columns if "isin" in c), None)
         for _, r in t.iterrows():
+            if any("no longer listed" in str(v).lower() or "delisted" in str(v).lower() for v in r.values):
+                continue  # historical member tables (BEL 20) include companies gone for decades
             name = re.sub(r"\[.*?\]", "", str(r[name_col])).strip()
             if not name or name.lower() == "nan":
                 continue
@@ -244,34 +280,59 @@ def run(out_csv: Path | None = None, indices: dict = EUROPE, pause: float = 1.5,
     return df
 
 
-def recheck(out_csv: Path | None = None, pause: float = 2.5, log=print) -> pd.DataFrame:
-    """Second pass over flagged companies: retry with the ticker as listed, then a Yahoo name search on the right exchange,
-    so a ticker-conversion mistake or a renamed share class isn't reported as a coverage gap."""
+NOT_TRADED = "not currently traded (delisted, taken private, or a stale index list): not a coverage gap"
+
+
+def recheck(out_csv: Path | None = None, pause: float = 1.5, log=print) -> pd.DataFrame:
+    """Second pass over flagged companies:
+    1. drop rows marked 'no longer listed' in the source table;
+    2. retry with the ticker as listed (fixed conversion), then name searches (simpler spellings) on the same exchange;
+    3. if the best ticker hasn't traded in a month and nothing else is found -> 'not currently traded' (not a gap);
+    4. last resort: the same company on another main European exchange (Engie: Paris, not Brussels)."""
     out_csv = out_csv or OUT_DIR / "europe_index_yahoo_coverage.csv"
     df = pd.read_csv(out_csv, dtype={"listed_ticker": str, "isin": str})
-    idx = df.index[df["covered"] != True]  # noqa: E712
-    log(f"Re-checking {len(idx)} flagged companies")
+    gone = df.apply(lambda r: any("no longer listed" in str(v).lower() for v in r.values), axis=1)
+    df = df[~gone].reset_index(drop=True)
+    idx = df.index[(df["covered"] != True) & (df["reason"].astype(str) != NOT_TRADED)]  # noqa: E712
+    log(f"Re-checking {len(idx)} flagged companies ({int(gone.sum())} 'no longer listed' rows dropped)")
+
+    def apply(i, sym, how, res):
+        for k, v in {**res, "yahoo_symbol": sym, "matched_by": how}.items():
+            df.at[i, k] = v
+
     for n, i in enumerate(idx, 1):
         r = df.loc[i]
         tried = {str(r["yahoo_symbol"])}
-        cands = []
         lt = str(r.get("listed_ticker") or "")
-        if lt and lt != "nan":
-            cands.append((yahoo_symbol(lt, r["suffix"]), "listed ticker (fixed)"))
+        cands = [(yahoo_symbol(lt, r["suffix"]), "listed ticker (fixed)")] if lt and lt != "nan" else []
+        found = False
         for c, how in cands + [(None, "name search")]:
             if c is None:
-                c = resolve_by_search(str(r["company"]), r["suffix"])
-                time.sleep(pause)
+                c = resolve_by_search(str(r["company"]), r["suffix"], pause)
             if not c or c in tried:
                 continue
             tried.add(c)
             res = check_statements(c)
             time.sleep(pause)
             if res.get("covered") or res.get("years", 0) > (df.at[i, "years"] or 0):
-                for k, v in {**res, "yahoo_symbol": c, "matched_by": how}.items():
-                    df.at[i, k] = v
-                if res.get("covered"):
+                apply(i, c, how, res)
+                found = bool(res.get("covered"))
+                if found:
                     break
+        if not found:
+            sym = str(df.at[i, "yahoo_symbol"])
+            if sym and sym != "nan" and not trades_now(sym):
+                elsewhere = resolve_by_search(str(r["company"]), None, pause)
+                res = check_statements(elsewhere) if elsewhere and elsewhere not in tried else {}
+                if res.get("covered"):
+                    apply(i, elsewhere, "other European exchange", res)
+                else:
+                    df.at[i, "reason"] = NOT_TRADED
+            elif not sym or sym == "nan":
+                elsewhere = resolve_by_search(str(r["company"]), None, pause)
+                if elsewhere:
+                    res = check_statements(elsewhere)
+                    apply(i, elsewhere, "other European exchange", res)
         if n % 25 == 0:
             log(f"{n}/{len(idx)} re-checked")
             df.to_csv(out_csv, index=False)
@@ -281,14 +342,15 @@ def recheck(out_csv: Path | None = None, pause: float = 2.5, log=print) -> pd.Da
 
 
 def write_flagged(df: pd.DataFrame, path: Path) -> None:
-    flagged = df[df["covered"] == False].sort_values(["country", "index", "company"])  # noqa: E712
+    flagged = df[(df["covered"] == False) & (df["reason"].astype(str) != NOT_TRADED)].sort_values(["country", "index", "company"])  # noqa: E712
     flagged[["country", "index", "company", "listed_ticker", "isin", "yahoo_symbol", "years", "filled", "reason"]].to_csv(path, index=False)
 
 
 if __name__ == "__main__":
     if "--recheck" in sys.argv:
         res = recheck()
-        print(f"Re-check done: {int((res['covered'] == False).sum())} still not reliably covered.")  # noqa: E712
+        nt = int((res["reason"].astype(str) == NOT_TRADED).sum())
+        print(f"Re-check done: {int((res['covered'] == False).sum()) - nt} not reliably covered, {nt} not currently traded.")  # noqa: E712
     elif "--europe" in sys.argv:
         res = run()
         n = len(res)

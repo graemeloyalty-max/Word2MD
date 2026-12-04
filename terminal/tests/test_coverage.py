@@ -55,3 +55,10 @@ def test_check_statements_verdicts(monkeypatch):
     assert thin["covered"] is False and thin["reason"] == "fewer than 3 years"
     assert cov.check_statements("NONE")["reason"] == "no statements on Yahoo"
     assert cov.check_statements("LIMIT")["covered"] is True  # retried after the rate limit
+
+
+def test_name_variants_and_share_classes():
+    v = cov.name_variants("Dürr AG")
+    assert "Durr" in v and "Duerr" in v
+    assert "Klockner & Co" in cov.name_variants("Klöckner & Co SE") or "Klockner" in cov.name_variants("Klöckner & Co SE")
+    assert cov.yahoo_symbol("LISN / LISP", ".SW") == "LISN.SW"
