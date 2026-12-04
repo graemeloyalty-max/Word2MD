@@ -35,6 +35,13 @@ MARKETS = {
     # Yahoo serves only today's value for Tadawul and WIG20, so these use the iShares country ETFs (priced in USD)
     "Saudi Arabia": ("KSA", "iShares MSCI Saudi Arabia ETF"), "Poland": ("EPOL", "iShares MSCI Poland ETF"), "Egypt": ("^CASE30", "EGX 30"), "Colombia": ("^SPCOSLCP", "MSCI COLCAP"),
 }
+# developed markets, so country questions about Europe, the US or Japan work too
+DEVELOPED = {
+    "United States": ("^GSPC", "S&P 500"), "Germany": ("^GDAXI", "DAX"), "France": ("^FCHI", "CAC 40"),
+    "United Kingdom": ("^FTSE", "FTSE 100"), "Japan": ("^N225", "Nikkei 225"), "Italy": ("FTSEMIB.MI", "FTSE MIB"),
+    "Spain": ("^IBEX", "IBEX 35"), "Netherlands": ("^AEX", "AEX"), "Switzerland": ("^SSMI", "SMI"), "Sweden": ("^OMX", "OMX Stockholm 30"),
+}
+MARKETS.update(DEVELOPED)
 BENCHMARK = ("EEM", "iShares MSCI Emerging Markets ETF (USD)")
 DEFAULT_COUNTRIES = ["South Africa", "Brazil", "India", "China", "Mexico", "Indonesia", "Turkey", "Saudi Arabia", "Poland"]
 
@@ -92,8 +99,11 @@ def market_row(country: str) -> dict:
 def add_rates(df: pd.DataFrame) -> pd.DataFrame:
     """Policy rate and latest monthly inflation from the BIS (one request each for all countries), and the real policy rate."""
     countries = list(df["Country"])
+    euro = {"Germany", "France", "Italy", "Spain", "Netherlands", "Belgium", "Austria", "Finland", "Ireland", "Portugal", "Greece"}
     try:
-        pol = macro.bis("WS_CBPOL", countries)
+        pol = macro.bis("WS_CBPOL", sorted({("Euro area" if c in euro else c) for c in countries}))
+        if "Euro area" in pol:  # euro members share the ECB's rate
+            pol.update({c: pol["Euro area"] for c in countries if c in euro})
         cpi = macro.bis("WS_LONG_CPI", countries, ".771")
     except DataSourceError as exc:
         df["notes"] = df["notes"].map(lambda n: n + [f"BIS rates: {exc}"])

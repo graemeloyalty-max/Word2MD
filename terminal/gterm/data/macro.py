@@ -153,7 +153,8 @@ ISO2 = {"South Africa": "ZA", "Brazil": "BR", "India": "IN", "China": "CN", "Tai
         "Mexico": "MX", "Indonesia": "ID", "Malaysia": "MY", "Thailand": "TH", "Turkey": "TR", "Saudi Arabia": "SA",
         "Poland": "PL", "Egypt": "EG", "Colombia": "CO", "Chile": "CL", "Peru": "PE", "Philippines": "PH", "Hungary": "HU",
         "Czech Republic": "CZ", "Israel": "IL", "United States": "US", "Euro area": "XM", "United Kingdom": "GB", "Japan": "JP",
-        "Switzerland": "CH", "Sweden": "SE", "Norway": "NO", "Canada": "CA", "Australia": "AU", "Argentina": "AR"}
+        "Switzerland": "CH", "Sweden": "SE", "Norway": "NO", "Canada": "CA", "Australia": "AU", "Argentina": "AR",
+        "Germany": "DE", "France": "FR", "Italy": "IT", "Spain": "ES", "Netherlands": "NL"}
 
 
 def parse_bis_csv(text: str) -> dict[str, pd.Series]:

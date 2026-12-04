@@ -88,7 +88,7 @@ def test_ai_tools_registered():
     from gterm.ai import team, tools
 
     assert {"get_country_snapshot", "screen_stocks"} <= set(tools.TOOLS)
-    assert tools.execute("get_country_snapshot", {"country": "Atlantis"})["error"].startswith("No market data")
+    assert tools.execute("get_country_snapshot", {"country": "Atlantis"})["error"].startswith("Unknown country")
     cfg = {c.name: c for c in team.DEFAULTS}
     assert "get_country_snapshot" in cfg["Macro"].tools and "screen_stocks" in cfg["Valuation"].tools
 
@@ -233,3 +233,25 @@ def test_china_parsers():
     assert macro.parse_mof_curve(html) == (1.55, macro.pd.Timestamp("2026-12-02"))
     with pytest.raises(macro.DataSourceError):
         macro.parse_chinamoney({"records": []})
+
+
+def test_everyday_names_resolve_for_outside_ais():
+    from gterm.ai import tools
+    from gterm.data import macro
+
+    r = lambda v: tools.resolve(v, macro.INDICATORS, tools.INDICATOR_SYNONYMS, "indicator")  # noqa: E731
+    assert r("GDP growth") == "Real GDP growth" and r("inflation") == "Inflation (CPI)" and r("real gdp growth") == "Real GDP growth"
+    assert tools.resolve("UK", macro.COUNTRIES, tools.COUNTRY_SYNONYMS, "country") == "United Kingdom"
+    assert tools.resolve_bank("Bank of England") == "United Kingdom policy rate (BIS)"
+    assert tools.resolve_bank("ECB") == "ECB deposit facility" and tools.resolve_bank("Germany") == "ECB deposit facility"
+    assert tools.resolve_bank("Brazil") == "Brazil policy rate (BIS)" and tools.resolve_bank("Fed") == "US Fed funds (effective)"
+    with pytest.raises(ValueError, match="Use one of"):
+        r("happiness")
+
+
+def test_mcp_descriptions_list_valid_values():
+    from gterm import mcp_server
+    from gterm.ai import tools
+
+    d = mcp_server.describe(tools.TOOLS["get_macro_indicator"][1], tools.TOOLS["get_macro_indicator"][2])
+    assert "Real GDP growth" in d and "Germany" in d

@@ -28,10 +28,21 @@ INSTRUCTIONS = ("Research tools from a personal global equity terminal. Every re
                 "cite them. Valuation outputs depend on editable assumptions; state them. Research, not investment advice.")
 
 
+def describe(description: str, schema: dict) -> str:
+    """MCP clients see parameters as plain types, so add each parameter's valid values (enums) to the description;
+    otherwise outside AIs guess names like 'GDP growth' or 'Bank of England' (the terminal also accepts common names)."""
+    extra = []
+    for pname, spec in (schema or {}).get("properties", {}).items():
+        enum = spec.get("enum") or spec.get("items", {}).get("enum")
+        if enum:
+            extra.append(f"{pname}: one of {', '.join(map(str, enum))}")
+    return description + (" Valid values - " + "; ".join(extra) + "." if extra else "")
+
+
 def build() -> MCPServer:
     app = MCPServer("global-equity-terminal", instructions=INSTRUCTIONS)
-    for name, (fn, description, _) in tools.TOOLS.items():
-        app.add_tool(fn, name=name, description=description)
+    for name, (fn, description, schema) in tools.TOOLS.items():
+        app.add_tool(fn, name=name, description=describe(description, schema))
     return app
 
 
