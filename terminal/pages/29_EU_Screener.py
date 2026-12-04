@@ -15,6 +15,9 @@ c1, c2 = st.columns([3, 1])
 if df is None or df.empty:
     c1.info("No snapshot yet. Build it once (about 15–20 minutes; it resumes if interrupted), or from a terminal: "
             "`cd terminal && python -m gterm.data.eu_screener --build`.")
+elif eu.source_of_snapshot() == "shipped":
+    c1.warning(f"Using the **starting snapshot that came with the app** ({len(df)} companies, data as of {df['as_of'].max()}). "
+               "Press **Build / refresh snapshot** for today's figures (about 15–20 minutes, once; then refresh whenever you like).")
 else:
     c1.caption(f"Snapshot: **{len(df)} companies**, data as of {df['as_of'].max()}. Rebuild to refresh (companies are cached for 24 h).")
 if c2.button("Build / refresh snapshot", type="primary" if df is None else "secondary"):

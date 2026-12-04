@@ -66,3 +66,14 @@ def test_clean_dedupes_dual_listings_and_blanks_bank_ev():
     assert list(c[c["company"].str.startswith("Astra")]["symbol"]) == ["AZN.L"]  # home listing kept, Stockholm duplicate dropped
     assert pd.isna(c.loc[c["symbol"] == "HSBA.L", "ev_sales"]).all() and c["mcap_eur"].dtype.kind == "f"
     assert len(c) == 4  # Roche's two share classes differ in name: both kept
+
+
+def test_shipped_snapshot_used_until_a_local_build(tmp_path, monkeypatch):
+    from gterm.core import config
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    assert eu.source_of_snapshot() == "shipped"
+    df = eu.load()
+    assert df is not None and len(df) > 800 and df["symbol"].is_unique
+    df.head(3).to_csv(tmp_path / "eu_screener.csv", index=False)
+    assert eu.source_of_snapshot() == "local" and len(eu.load()) == 3

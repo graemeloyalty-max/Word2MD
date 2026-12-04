@@ -11,6 +11,8 @@ Plain English:
   today's FX rate. P/E and P/B are Yahoo's own (its per-share figures are already converted).
 - **Snapshot:** building checks each company at a safe pace (~15-20 minutes for ~950 the first time; each company is cached
   for 24 h, so a stopped build resumes). The result is saved to data/eu_screener.csv, so the page opens instantly.
+- **Starting snapshot:** a snapshot built on 4 Dec 2026 ships with the app (coverage/eu_screener_snapshot.csv), so the screener
+  works before your first build; it's labelled with its date, and your own build replaces it on your machine.
 
 Build from a terminal:  cd terminal && python -m gterm.data.eu_screener --build
 """
@@ -168,9 +170,18 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     return df.drop(columns=["_key", "_rank"]).sort_values("mcap_eur", ascending=False, na_position="last").reset_index(drop=True)
 
 
+SHIPPED = Path(__file__).resolve().parents[2] / "coverage" / "eu_screener_snapshot.csv"
+
+
+def source_of_snapshot() -> str:
+    """'local' (built on this machine), 'shipped' (the starting snapshot that comes with the app) or 'none'."""
+    return "local" if snapshot_path().exists() else ("shipped" if SHIPPED.exists() else "none")
+
+
 def load() -> pd.DataFrame | None:
-    p = snapshot_path()
-    if not p.exists():
+    """This machine's snapshot if it has built one; otherwise the starting snapshot shipped with the app (dated)."""
+    p = snapshot_path() if snapshot_path().exists() else (SHIPPED if SHIPPED.exists() else None)
+    if p is None:
         return None
     return clean(pd.read_csv(p))
 

@@ -404,7 +404,9 @@ def screen_eu_stocks(countries: list | None = None, sector: str | None = None, s
     rows = [{k: (_r(val) if isinstance(val, float) else val) for k, val in r.items()} for r in v[keep].to_dict("records")]
     return {"companies_passing": total, "shown": len(rows), "sorted_by": sort_by, "stocks": rows,
             "units": "mcap_eur in euros; yields, growth, margins, ROE and returns as fractions",
-            "source": "Yahoo (yfinance) key statistics, EV multiples currency-corrected", "as_of": str(df["as_of"].max())}
+            "source": "Yahoo (yfinance) key statistics, EV multiples currency-corrected"
+                      + (" (starting snapshot shipped with the app: say how old it is)" if eu.source_of_snapshot() == "shipped" else ""),
+            "as_of": str(df["as_of"].max())}
 
 
 def investor_lens(symbol: str) -> dict:
