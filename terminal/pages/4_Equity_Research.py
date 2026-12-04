@@ -16,9 +16,8 @@ settings = config.load_settings()
 base_ccy = settings["base_currency"]
 
 c1, c2 = st.columns([3, 2])
-symbol = c1.text_input("Ticker (US, European, JSE or emerging market)", value=st.query_params.get("symbol", "SAP.DE"),
-                       help="e.g. AAPL, SAP.DE, ASML.AS, SHEL.L · JSE: NPN.JO, SHP.JO, FSR.JO · Brazil PETR4.SA · India INFY.NS · "
-                            "China 600519.SS · Mexico WALMEX.MX").strip().upper()
+symbol = ui.symbol_input("Company name or ticker (US, European, JSE or emerging market)", "SAP.DE", key="er_sym", container=c1,
+                         help="A ticker (AAPL, SAP.DE, SHEL.L, NPN.JO, PETR4.SA, INFY.NS) or a company name (shoprite, novo nordisk).")
 if not symbol:
     st.stop()
 us_mode = registry.us_statement_mode()

@@ -10,7 +10,8 @@ st.caption("A company seen the way Peter Lynch and Warren Buffett describe evalu
            "number next to the threshold, and why it matters. Rules of thumb, not laws. Research, not investment advice.")
 
 c1, c2, c3, c4, c5 = st.columns([2, 1, 1, 1, 1])
-symbol = c1.text_input("Ticker", st.query_params.get("symbol", "KO"), help="e.g. KO, AAPL, SAP.DE, SHEL.L, SHP.JO, PETR4.SA").strip().upper()
+symbol = ui.symbol_input("Company name or ticker", "KO", key="lens_sym", container=c1,
+                         help="A ticker (KO, SAP.DE, SHP.JO, PETR4.SA) or a company name (coca cola, shoprite, nestle).")
 premium = c2.number_input("Discount = bond yield + (%)", 0.0, 10.0, 3.0, 0.5,
                           help="Buffett discounts at the government bond rate; a premium on top builds in caution.") / 100
 gcap = c3.number_input("Max growth used (%)", 0.0, 30.0, 10.0, 1.0, help="Caps past growth when projecting owner earnings.") / 100

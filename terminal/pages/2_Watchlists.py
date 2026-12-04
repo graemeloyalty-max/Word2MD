@@ -79,7 +79,7 @@ st.divider()
 c1, c2, c3 = st.columns(3)
 with c1:
     st.markdown("**Add / remove symbols**")
-    add = st.text_input("Symbol to add", key="add").strip().upper()
+    add = ui.symbol_input("Company name or symbol to add", "", key="wl_add", from_query=False)
     if st.button("Add") and add:
         try:
             registry.quote(add)  # validate before saving
@@ -95,7 +95,7 @@ with c1:
             st.rerun()
 with c2:
     st.markdown("**Price alerts**")
-    a_sym = st.text_input("Symbol", key="asym").strip().upper()
+    a_sym = ui.symbol_input("Company name or symbol", "", key="wl_alert", from_query=False)
     a_dir = st.radio("When price is", ["above", "below"], horizontal=True)
     a_lvl = st.number_input("Level", min_value=0.0, step=1.0)
     if st.button("Add alert") and a_sym and a_lvl > 0:

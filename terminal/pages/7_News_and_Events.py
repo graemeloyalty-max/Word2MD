@@ -32,7 +32,7 @@ def safe(fn, *args, **kw):
 t_co, t_topic, t_geo = st.tabs(["🏢 Company", "🌍 Country / topic", "⚠️ Geopolitical events (GDELT)"])
 
 with t_co:
-    sym = st.text_input("Ticker", st.query_params.get("symbol", "SAP.DE")).strip().upper()
+    sym = ui.symbol_input("Company name or ticker", "SAP.DE", key="news_sym")
     if sym:
         try:
             name = registry.quote(sym).name

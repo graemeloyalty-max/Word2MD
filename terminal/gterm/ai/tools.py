@@ -429,12 +429,26 @@ def investor_lens(symbol: str) -> dict:
             "notes": res.notes, "source": f"{ctx['statements_source']}; bond yield: {ctx['bond_source']}", "as_of": _now()}
 
 
+def find_ticker(name: str) -> dict:
+    """Company name -> matching tickers, main listing first (use before other tools when only a name is known)."""
+    from .. import symbols
+
+    matches = symbols.search(name)
+    if not matches:
+        return {"error": f"No listed company found for '{name}'. Try another spelling."}
+    return {"query": name, "matches": [{"symbol": m["symbol"], "name": m.get("name", ""), "exchange": m.get("exchange", "")} for m in matches],
+            "note": "First match is usually the main (home-market) listing; US OTC and Frankfurt copies come last.",
+            "source": "terminal's European list + Yahoo search", "as_of": _now()}
+
+
 def _schema(props: dict, required: list) -> dict:
     return {"type": "object", "properties": props, "required": required}
 
 
 SYM = {"type": "string", "description": "Yahoo-style ticker, e.g. AAPL, SAP.DE, SHEL.L, ^GSPC, EURUSD=X"}
 TOOLS = {
+    "find_ticker": (find_ticker, "Find a company's ticker from its name (e.g. 'shoprite' -> SHP.JO, 'novo nordisk' -> NOVO-B.CO). Use it whenever you only know the company name.",
+                    _schema({"name": {"type": "string"}}, ["name"])),
     "get_quote": (get_quote, "Latest price and daily change for a ticker.", _schema({"symbol": SYM}, ["symbol"])),
     "get_price_performance": (get_price_performance, "Total return, volatility and max drawdown over a period.",
                               _schema({"symbol": SYM, "period": {"type": "string", "enum": ["1mo", "3mo", "6mo", "1y", "2y", "5y"]}}, ["symbol"])),
