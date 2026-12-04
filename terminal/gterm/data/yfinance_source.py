@@ -10,6 +10,7 @@ import pandas as pd
 
 from ..core.fx import normalise_currency
 from ..core.statements import latest, normalise
+from . import share_classes
 from .base import PRICE_COLUMNS, DataSource, DataSourceError, Fundamentals, KeyStats, Ownership, PriceHistory, Quote
 
 
@@ -153,6 +154,11 @@ class YFinanceSource(DataSource):
         shares = info.get("sharesOutstanding") or latest(stmts["balance"], "shares_outstanding") or latest(
             stmts["income"], "diluted_shares"
         )
+        # every share class, not just this ticker's (VW: 206m preference shares -> 501m in total)
+        shares, share_note = share_classes.total_shares(symbol, float(price), float(shares) if shares else None,
+                                                        info.get("impliedSharesOutstanding"))
+        if share_note:
+            notes.append(share_note)
         return Fundamentals(
             symbol=symbol,
             name=" ".join((info.get("longName") or info.get("shortName") or symbol).split()),
@@ -168,7 +174,18 @@ class YFinanceSource(DataSource):
             adjustments=notes,
             source=self.name,
             as_of=datetime.now(timezone.utc),
+            dividend_yield=self._dividend_yield(info),
+            ttm_net_income=float(info["netIncomeToCommon"]) if isinstance(info.get("netIncomeToCommon"), (int, float)) else float("nan"),
         )
+
+    @staticmethod
+    def _dividend_yield(info: dict) -> float:
+        """Per-share dividend yield (fraction). Yahoo's dividendYield is in percent; the trailing one is a fraction."""
+        v = info.get("dividendYield")
+        if isinstance(v, (int, float)) and v == v:
+            return float(v) / 100.0
+        v = info.get("trailingAnnualDividendYield")
+        return float(v) if isinstance(v, (int, float)) and v == v else float("nan")
 
     @staticmethod
     def _statement_currency(info: dict, stmts: dict, labelled: str, fetch_rate=None) -> str:

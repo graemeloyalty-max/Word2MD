@@ -84,7 +84,7 @@ def us_statement_mode() -> str:
 
 def _edgar_fundamentals(symbol: str, src: str, ua: str, use_cache: bool) -> Fundamentals:
     """US company: statements from SEC EDGAR, profile and price from the market source, gaps filled from Yahoo."""
-    key = f"fund_edgar1|{src}|{symbol}"
+    key = f"fund_edgar2|{src}|{symbol}"
     if use_cache and (hit := cache.get(key, FUNDAMENTALS_TTL_S)) is not None:
         return hit
     stmts, notes, info = edgar_source.full_statements(edgar_source.company_facts(symbol, ua))
@@ -103,7 +103,7 @@ def _edgar_fundamentals(symbol: str, src: str, ua: str, use_cache: bool) -> Fund
 
 
 def _yahoo_fundamentals(symbol: str, src: str, use_cache: bool) -> Fundamentals:
-    key = f"fund2|{src}|{symbol}"  # v2: statement-currency check (Dec 2026)
+    key = f"fund3|{src}|{symbol}"  # v3: all share classes counted (Dec 2026)
     f = cache.get(key, FUNDAMENTALS_TTL_S) if use_cache else None
     if f is None:
         f = get_source(src).get_fundamentals(symbol)

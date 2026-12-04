@@ -5,7 +5,7 @@ import streamlit as st
 
 from gterm import ui
 from gterm.analysis import country as ctry
-from gterm.analysis import dcf, multiples, quality
+from gterm.analysis import dcf, multiples, quality, sanity
 from gterm.core import config, fx, indicators
 from gterm.core.statements import LABELS, latest, series
 from gterm.data import esef_source, registry
@@ -107,7 +107,20 @@ with t_dcf:
     crp_d = ctry.crp_for(f.country)
     raw_beta = float(f.beta) if f.beta is not None else None
     beta_d = raw_beta if raw_beta is not None and raw_beta >= 0.3 else 1.0
-    is_financial = f.sector == "Financial Services"
+    basis = sanity.debt_basis(f.sector, f.industry, symbol, debt / latest(bal, "total_assets") if latest(bal, "total_assets") else None)
+    is_financial = basis == "financial"
+    captive_ok = True
+    if basis == "captive":
+        d_r, c_r, d_note = sanity.debt_for_ratios(basis, symbol, debt, cash)
+        if d_r is None:
+            captive_ok = False
+            st.warning("**Finance arm:** this company's group debt mostly funds customer car loans and leases (its financial-services "
+                       f"arm), so subtracting all {debt / 1e9:,.0f}bn {fin} of it understates the equity badly, and group free cash flow "
+                       "mixes in the loan book. The DCF below is for reference and is left out of the summary. Enter the industrial net "
+                       "cash from the annual report on the Investor Lens page to use it instead.")
+        else:
+            debt, cash = d_r, c_r
+            st.info(d_note)
 
     if is_financial:
         st.info("**Banks and insurers:** a free-cash-flow DCF does not fit financial companies, because debt and deposits are their raw "
@@ -161,7 +174,7 @@ with t_dcf:
     if r:
         vps_price = r.value_per_share * fin_to_price
         upside = vps_price / f.price - 1
-        if not is_financial and base_fcf > 0:
+        if not is_financial and captive_ok and base_fcf > 0:
             results["dcf"] = (vps_price, upside)
         m = st.columns(5)
         m[0].metric("Cost of equity", f"{r.cost_of_equity:.2%}")
@@ -199,8 +212,8 @@ with t_dcf:
 # ---------------------------------------------------------------- multiples
 with t_mult:
     region = multiples.region_of(f.country, symbol)
-    defaults = multiples.default_peers(symbol, f.sector, f.country)
-    peer_txt = st.text_input(f"Peer group ({f.sector}, {region}): edit freely, comma-separated",
+    defaults = multiples.default_peers(symbol, f.sector, f.country, industry=f.industry)
+    peer_txt = st.text_input(f"Peer group ({f.industry if f.industry in multiples.INDUSTRY_PEERS else f.sector}, {region}): edit freely, comma-separated",
                              ", ".join(defaults), key=f"peers_{symbol}")
     peers_syms = [p.strip().upper() for p in peer_txt.split(",") if p.strip()]
     try:
@@ -224,7 +237,10 @@ with t_mult:
                                        **{m: "{:.1f}x" for m in multiples.MULTIPLES.values()}}, na_rep="–")
                      .apply(lambda r: ["font-weight: bold" if r.name == 0 else "" for _ in r], axis=1),
                      use_container_width=True, hide_index=True)
-        imp = multiples.implied_prices(target_ks, peers, f.price)
+        imp = multiples.implied_prices(target_ks, peers, f.price, skip_ev=basis == "captive")
+        if basis == "captive":
+            st.caption("EV/EBITDA and EV/Sales are left out: enterprise value includes the finance arm's debt (customer loans and "
+                       "leases), which makes car makers' EV multiples incomparable with each other and with other industries.")
         st.markdown(f"**Implied share price at peer median ({f.price_currency})**")
         st.dataframe(imp.style.format({"Company": "{:.1f}x", "Peer median": "{:.1f}x", "Implied price": "{:,.2f}",
                                        "Premium / (discount) to peers": "{:+.0%}"}, na_rep="–"),
@@ -237,7 +253,7 @@ with t_mult:
 
 # ---------------------------------------------------------------- quality
 with t_qual:
-    q = quality.compute(f.statements, f.sector)
+    q = quality.compute(f.statements, f.sector, industry=f.industry, symbol=symbol)
     results["quality"] = np.nan if is_financial else q.overall
     cols = st.columns(5)
     cols[0].metric("Quality score", "–" if np.isnan(q.overall) else f"{q.overall:.0f} / 100")
@@ -305,7 +321,8 @@ with summary:
         v, u = results["dcf"]
         s[1].metric("DCF value / share", f"{v:,.2f}", f"{u:+.1%}")
     else:
-        why = "n/a for banks/insurers" if is_financial else "n/a: free cash flow ≤ 0" if "dcf" not in results else ""
+        why = ("n/a for banks/insurers" if is_financial else "n/a: finance-arm debt (see DCF tab)" if not captive_ok
+               else "n/a: free cash flow ≤ 0")
         s[1].metric("DCF value / share", "–", why, delta_color="off")
     if "multiples" in results:
         v, u = results["multiples"]
@@ -318,3 +335,12 @@ with summary:
         rate, rate_note = fx.latest_rate(f.price_currency, base_ccy)
         st.caption(f"DCF value in your base currency: **{results['dcf'][0] * rate:,.2f} {base_ccy}** · FX {rate_note}")
     st.caption("All values follow the assumptions in the tabs below. Change any input and these update.")
+    _ni = latest(inc, "net_income")
+    _eq = latest(bal, "total_equity")
+    _flags = sanity.outlier_flags(mcap_fin / _ni if _ni and _ni > 0 else None, getattr(f, "dividend_yield", None),
+                                  mcap_fin / _eq if _eq and _eq > 0 else None)
+    if _flags:
+        st.error(sanity.outlier_message(_flags), icon="🚩")
+    for n in f.adjustments:
+        if "share class" in n:
+            st.caption("ℹ️ " + n)

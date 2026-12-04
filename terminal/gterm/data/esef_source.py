@@ -7,6 +7,9 @@ financial statements with a standard IFRS label, plus the prior year for compari
 How the terminal uses it: Yahoo's statements stay the base (they're tidier). ESEF adds years Yahoo doesn't have (Yahoo keeps
 ~4) and fills gaps in the years both have. For European companies Yahoo has no statements for, ESEF supplies them alone.
 
+Group accounts only: the consolidated (group) statements are used, never the parent company's own ("separate") accounts
+that some countries' reports also contain (Italy, Spain): facts tagged as separate are skipped.
+
 Limits: Germany isn't covered (German reports go to the Bundesanzeiger, which filings.xbrl.org doesn't collect); Switzerland
 and Norway aren't in the EU scheme; companies often use their own labels for revenue, so some lines stay blank; the company is
 found by matching its name to its LEI (legal entity identifier), which can occasionally pick the wrong entity: the LEI used is
@@ -32,6 +35,7 @@ COVERED = {"France", "Netherlands", "Italy", "Spain", "United Kingdom", "Sweden"
            "Austria", "Portugal", "Luxembourg", "Greece", "Poland", "Czech Republic", "Hungary", "Estonia", "Latvia",
            "Lithuania", "Cyprus", "Malta", "Slovenia", "Slovakia", "Croatia", "Romania", "Bulgaria"}
 PLAIN = {"concept", "entity", "period", "unit", "language"}
+SCOPE_AXIS = "ifrs-full:ConsolidatedAndSeparateFinancialStatementsAxis"
 
 # Yahoo-style label -> (kind, [ifrs-full concepts in priority order], sign)  sign "-" = store as a negative outflow
 IFRS = {
@@ -214,11 +218,17 @@ def _period(p: str) -> tuple[str, pd.Timestamp, pd.Timestamp | None]:
 
 def parse_report(doc: dict) -> tuple[dict[tuple[str, pd.Timestamp], float], set]:
     """xBRL-JSON -> {(ifrs concept, period end): value} for undimensioned annual facts, plus the currencies seen."""
-    out, ccys = {}, set()
+    out, ccys, tagged = {}, set(), {}
     for f in doc.get("facts", {}).values():
         dims = f.get("dimensions", {})
         concept = dims.get("concept", "")
-        if not concept.startswith("ifrs-full:") or set(dims) - PLAIN or "period" not in dims:
+        extra = set(dims) - PLAIN
+        if not concept.startswith("ifrs-full:") or "period" not in dims:
+            continue
+        # group (consolidated) figures only: untagged facts are the group's in a group report; a fact explicitly tagged
+        # "consolidated" wins over an untagged one, and parent-only ("separate") statements are skipped
+        explicit = extra == {SCOPE_AXIS} and dims[SCOPE_AXIS].endswith("ConsolidatedMember")
+        if extra and not explicit:
             continue
         kind, end, start = _period(dims["period"])
         if kind == "flow" and not (350 <= (end - start).days <= 380):
@@ -230,7 +240,12 @@ def parse_report(doc: dict) -> tuple[dict[tuple[str, pd.Timestamp], float], set]
         unit = dims.get("unit", "")
         if unit.startswith("iso4217:") and "/" not in unit:
             ccys.add(unit.split(":")[1])
-        out[(concept.split(":")[1], end)] = val
+        k = (concept.split(":")[1], end)
+        if explicit:
+            tagged[k] = val
+        else:
+            out[k] = val
+    out.update(tagged)
     return out, ccys
 
 

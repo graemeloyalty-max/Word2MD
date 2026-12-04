@@ -40,6 +40,9 @@ min_dy = g3.number_input("Min dividend yield %", 0.0, 20.0, 0.0, 0.5)
 min_roe = g4.number_input("Min ROE %", -100.0, 200.0, -100.0, 1.0)
 min_g = g5.number_input("Min revenue growth %", -100.0, 500.0, -100.0, 1.0)
 min_om = g6.number_input("Min operating margin %", -200.0, 100.0, -200.0, 1.0)
+hide_flagged = st.checkbox("Hide companies flagged for a data check (P/E < 3, dividend yield > 15% or P/B < 0.1: usually a data error)")
+if hide_flagged:
+    df = df[df["data_check"] == ""]
 v = eu.screen(df, countries, sectors, bands, max_pe or None, max_eve or None, min_dy / 100 if min_dy else None,
               min_roe / 100 if min_roe > -100 else None, min_g / 100 if min_g > -100 else None, min_om / 100 if min_om > -200 else None)
 
@@ -53,19 +56,22 @@ st.write(f"**{len(v)} companies** pass the filters.")
 
 show = v.assign(mcap_bn=v["mcap_eur"] / 1e9)[["symbol", "company", "country", "index", "sector", "mcap_bn", "pe", "forward_pe", "ev_ebitda",
                                              "ev_sales", "pb", "div_yield", "revenue_growth", "operating_margin", "roe", "debt_equity",
-                                             "return_1y", "fx_fixed"]]
+                                             "return_1y", "fx_fixed", "data_check"]]
 show = show.rename(columns={"symbol": "Ticker", "company": "Company", "country": "Country", "index": "Index", "sector": "Sector",
                             "mcap_bn": "Mkt cap (€bn)", "pe": "P/E", "forward_pe": "Fwd P/E", "ev_ebitda": "EV/EBITDA", "ev_sales": "EV/Sales",
                             "pb": "P/B", "div_yield": "Div yield", "revenue_growth": "Rev growth", "operating_margin": "Op margin",
-                            "roe": "ROE", "debt_equity": "Debt/Equity", "return_1y": "1y return", "fx_fixed": "FX-corrected"})
+                            "roe": "ROE", "debt_equity": "Debt/Equity", "return_1y": "1y return", "fx_fixed": "FX-corrected",
+                            "data_check": "🚩 Data check"})
 PCT = "{:.1%}"
 st.dataframe(show.style.format({"Mkt cap (€bn)": "{:,.1f}", "P/E": "{:.1f}", "Fwd P/E": "{:.1f}", "EV/EBITDA": "{:.1f}", "EV/Sales": "{:.2f}",
                                 "P/B": "{:.2f}", "Div yield": PCT, "Rev growth": "{:+.1%}", "Op margin": PCT, "ROE": PCT,
                                 "Debt/Equity": "{:.2f}", "1y return": "{:+.1%}"}, na_rep="–"),
              use_container_width=True, hide_index=True, height=480)
 st.caption("Rev growth = latest quarter vs a year earlier (Yahoo). Debt/Equity as a ratio (1.0 = debt equals equity). 1y return in the "
-           "share's own currency. EV multiples are blank for banks/insurers where Yahoo has no EBITDA. 'FX-corrected' = reporting and "
-           "trading currencies differ, EV multiples recomputed at today's rate.")
+           "share's own currency. EV multiples are blank for banks/insurers where Yahoo has no EBITDA; Debt/Equity is blank for banks, insurers and "
+           "car/machinery makers (their debt is mostly a finance arm's loan book). 'FX-corrected' = reporting and "
+           "trading currencies differ, EV multiples recomputed at today's rate. '🚩 Data check' = an outlier that is usually a "
+           "data error (one share class counted, wrong unit or currency, parent-only accounts, one-off gain): verify it first.")
 st.download_button("Download (CSV)", v.to_csv(index=False).encode(), "eu_screen.csv", "text/csv")
 
 pts = v.dropna(subset=["ev_ebitda", "roe", "mcap_eur"])  # a bubble needs a size: companies without a market cap are left out

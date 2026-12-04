@@ -47,7 +47,7 @@ class QualityResult:
     notes: list
 
 
-def compute(stmts: dict, sector: str = "", default_tax: float = 0.21) -> QualityResult:
+def compute(stmts: dict, sector: str = "", default_tax: float = 0.21, industry: str = "", symbol: str = "") -> QualityResult:
     inc, bal, cf = stmts["income"], stmts["balance"], stmts["cashflow"]
     notes = []
     if sector in ("Financial Services",):
@@ -77,7 +77,15 @@ def compute(stmts: dict, sector: str = "", default_tax: float = 0.21) -> Quality
             notes.append("Fewer than 3 years of margins: stability not scored.")
 
     nd, ebitda = latest(bal, "net_debt"), latest(inc, "ebitda")
-    vals["leverage"] = nd / ebitda if ebitda and ebitda > 0 else np.nan
+    from . import sanity
+
+    debt, assets = latest(bal, "total_debt", 0.0), latest(bal, "total_assets")
+    basis = sanity.debt_basis(sector, industry, symbol, debt / assets if assets and assets == assets and assets > 0 else None)
+    if basis != "normal":
+        d_r, c_r, note = sanity.debt_for_ratios(basis, symbol, debt, latest(bal, "cash", 0.0))
+        nd = (d_r - c_r) if d_r is not None else np.nan
+        notes.append(("Leverage not scored: " if d_r is None else "") + note)
+    vals["leverage"] = nd / ebitda if ebitda and ebitda > 0 and nd == nd else np.nan
 
     fcf, ni = series(cf, "free_cash_flow"), series(inc, "net_income")
     common = fcf.index.intersection(ni.index)

@@ -3,6 +3,7 @@ import streamlit as st
 
 from gterm import ui
 from gterm.analysis import lenses as L
+from gterm.analysis import sanity
 from gterm.data.base import DataSourceError
 
 ui.page_setup("Investor Lens: Lynch & Buffett", "🔍")
@@ -36,6 +37,12 @@ m, ccy = res.metrics, ctx["currency"]
 st.subheader(f"{f.name} · {symbol}")
 st.caption(f"{f.sector} · {f.industry} · {f.country} · statements: {ctx['statements_source']} · figures in {ccy} · "
            f"bond yield: {ctx['bond_source']}")
+
+if res.data_flags:
+    st.error(sanity.outlier_message(res.data_flags), icon="🚩")
+share_notes = [n for n in f.adjustments if "share class" in n]
+if share_notes:
+    st.caption("ℹ️ " + share_notes[0])
 
 lw, lt = res.score("lynch")
 bw, bt = res.score("buffett")
@@ -84,7 +91,7 @@ with t_v:
             f"{iv['buy_below']:,.2f}. Change the assumptions above to see how sensitive this is.")
     st.caption("For the full DCF with WACC, country risk and sensitivity tables, see Equity Research.")
 with t_m:
-    nums = {"Market cap": m["market_cap"], "P/E": m["pe"], "P/B": m["pb"], "Dividend yield": m["div_yield"],
+    nums = {"Market cap (all share classes)": m["market_cap"], "P/E (last full year)": m["pe"], "P/E (last 12 months)": m["pe_ttm"], "P/B": m["pb"], "Dividend yield": m["div_yield"],
             "Earnings growth (a year)": m["earnings_growth"], "Revenue growth (a year)": m["revenue_growth"],
             "ROE average": m["roe_avg"], "Operating margin average": m["op_margin_avg"], "Gross margin average": m["gross_margin_avg"],
             "Debt / equity": m["debt_equity"], "Debt ÷ net income (years)": m["debt_years"], "Interest cover": m["interest_cover"],
@@ -104,7 +111,26 @@ with t_m:
     if len(m["roe_series"]):
         st.bar_chart(m["roe_series"].rename(index=lambda d: d.year), height=220)
         st.caption("Return on equity by year.")
+    st.caption(f"Dividend yield basis: {m['div_yield_basis']}.")
 for n in res.notes:
     st.caption("ℹ️ " + n)
+if m["debt_basis"] == "captive":
+    with st.expander("🚗 Industrial net cash (finance-arm companies)", expanded=sanity.industrial_net_cash(symbol) is None):
+        st.markdown("Car makers and machinery makers with a finance arm report their **industrial** net cash or net debt separately "
+                    "in the annual report (VW: *Automotive Division net liquidity*; BMW: *net financial assets, Automotive segment*; "
+                    "Mercedes: *net liquidity industrial business*; Stellantis: *industrial net financial position*). "
+                    f"Enter it in {ccy} billions: positive = net cash, negative = net debt. The debt tests then use it.")
+        rec = sanity.industrial_net_cash(symbol)
+        i1, i2, i3 = st.columns([1, 1, 1])
+        val = i1.number_input(f"Industrial net cash ({ccy} bn)", -1e4, 1e4, (rec["value"] / 1e9) if rec else 0.0, 0.1, key=f"inc_{symbol}")
+        when = i2.text_input("As of (e.g. 2025-12-31)", rec["as_of"] if rec else "", key=f"inc_d_{symbol}")
+        if i3.button("Save", key=f"inc_s_{symbol}"):
+            sanity.set_industrial_net_cash(symbol, val * 1e9, when)
+            run.clear()
+            st.rerun()
+        if rec and i3.button("Remove", key=f"inc_r_{symbol}"):
+            sanity.set_industrial_net_cash(symbol, None)
+            run.clear()
+            st.rerun()
 with st.expander("The two approaches, in plain English"):
     st.markdown(L.__doc__)

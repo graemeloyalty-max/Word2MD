@@ -161,8 +161,16 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     for c in NUMERIC:
         if c in df:
             df[c] = pd.to_numeric(df[c], errors="coerce")
+    from ..analysis import sanity
+
     fin = df["sector"].fillna("") == "Financial Services"
     df.loc[fin, ["ev_ebitda", "ev_sales"]] = np.nan
+    # debt ratios mean nothing for banks/insurers, and for car makers they mostly measure the finance arm's loan book
+    captive = df.get("industry", pd.Series("", index=df.index)).fillna("").isin(sanity.CAPTIVE_INDUSTRIES)
+    col = lambda c: df[c] if c in df else pd.Series(np.nan, index=df.index)  # noqa: E731
+    if "debt_equity" in df:
+        df.loc[fin | captive, "debt_equity"] = np.nan
+    df["data_check"] = [", ".join(sanity.outlier_flags(pe, dy, pb)) for pe, dy, pb in zip(col("pe"), col("div_yield"), col("pb"))]
     rank = {s: i for i, s in enumerate(PRIMARY_ORDER)}
     df["_key"] = df["company"].map(_name_key)
     df["_rank"] = df["symbol"].map(lambda s: next((rank[x] for x in rank if str(s).upper().endswith(x)), 99))

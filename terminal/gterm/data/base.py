@@ -92,6 +92,8 @@ class Fundamentals:
     source: str
     as_of: datetime
     history_source: str = ""  # e.g. "+ SEC EDGAR (2009-2026)"
+    dividend_yield: float = float("nan")  # trailing dividend per share ÷ price, from the data provider (fraction)
+    ttm_net_income: float = float("nan")  # last 12 months (latest four quarters), statement currency
 
 
 @dataclass

@@ -81,12 +81,27 @@ def run_dcf(symbol: str, growth_years_1_5: float | None = None, terminal_growth:
     beta = f.beta if f.beta is not None and f.beta >= 0.3 else 1.0
     p2f = fx.latest_rate(f.price_currency, fin)[0]
     f2p = fx.latest_rate(fin, f.price_currency)[0]
-    debt = latest(bal, "total_debt", 0.0)
+    debt, cash = latest(bal, "total_debt", 0.0), latest(bal, "cash", 0.0)
     minority = latest(bal, "minority_interest", 0.0)
+    from ..analysis import sanity
+
+    assets = latest(bal, "total_assets")
+    basis = sanity.debt_basis(f.sector, f.industry, symbol, debt / assets if assets and assets == assets and assets > 0 else None)
+    warn = []
+    if basis == "financial":
+        warn.append("Bank/insurer: a free-cash-flow DCF doesn't fit (debt and deposits are raw material); use P/B and P/E instead.")
+    elif basis == "captive":
+        d_r, c_r, note = sanity.debt_for_ratios(basis, symbol, debt, cash)
+        if d_r is None:
+            warn.append("Finance arm: group debt mostly funds customer car loans/leases, so this value subtracts debt that isn't "
+                        "industrial and is NOT reliable. Ask the user for the industrial net cash from the annual report.")
+        else:
+            debt, cash = d_r, c_r
+            warn.append(note)
     i = dcf.DCFInputs(base_fcf=float(fcf.iloc[-1]), growth_high=g, terminal_growth=terminal_growth, risk_free=rf, beta=beta,
                       equity_risk_premium=equity_risk_premium, country_risk_premium=ctry.crp_for(f.country),
                       pre_tax_cost_of_debt=rf + 0.015, tax_rate=tax, equity_value_market=f.price * p2f * f.shares,
-                      debt=debt, cash=latest(bal, "cash", 0.0), minority_interest=0.0 if np.isnan(minority) else minority,
+                      debt=debt, cash=cash, minority_interest=0.0 if np.isnan(minority) else minority,
                       shares=f.shares)
     r = dcf.run(i)
     vps = r.value_per_share * f2p
@@ -95,7 +110,7 @@ def run_dcf(symbol: str, growth_years_1_5: float | None = None, terminal_growth:
             "assumptions": {"growth_years_1_5": _r(g), "terminal_growth": terminal_growth, "risk_free": _r(rf),
                             "risk_free_source": rf_src, "beta": _r(beta), "equity_risk_premium": equity_risk_premium,
                             "country_risk_premium": ctry.crp_for(f.country), "tax_rate": _r(tax)},
-            "terminal_value_share": _r(r.terminal_share), "warnings": r.warnings,
+            "terminal_value_share": _r(r.terminal_share), "warnings": warn + list(r.warnings),
             "implied_growth_at_market_price": _r(dcf.implied_growth(i, f.price * p2f)),
             "source": f"{f.source} statements; model gterm.analysis.dcf", "as_of": _now()}
 
@@ -104,12 +119,17 @@ def get_peer_multiples(symbol: str) -> dict:
     f = registry.fundamentals(symbol)
     target = registry.key_stats(symbol)
     peers = []
-    for p in multiples.default_peers(symbol, f.sector, f.country):
+    for p in multiples.default_peers(symbol, f.sector, f.country, industry=f.industry):
         try:
             peers.append(registry.key_stats(p))
         except DataSourceError:
             pass
-    imp = multiples.implied_prices(target, peers, f.price)
+    from ..analysis import sanity
+
+    bal = f.statements["balance"]
+    debt, assets = latest(bal, "total_debt", 0.0), latest(bal, "total_assets")
+    captive = sanity.debt_basis(f.sector, f.industry, symbol, debt / assets if assets and assets == assets and assets > 0 else None) == "captive"
+    imp = multiples.implied_prices(target, peers, f.price, skip_ev=captive)
     return {"symbol": symbol, "price": _r(f.price), "currency": f.price_currency, "peers": [p.symbol for p in peers],
             "multiples": [{k: (_r(v) if not isinstance(v, str) else v) for k, v in row.items()} for row in imp.to_dict("records")],
             "source": target.source, "as_of": _now()}
@@ -117,7 +137,7 @@ def get_peer_multiples(symbol: str) -> dict:
 
 def get_quality_score(symbol: str) -> dict:
     f = registry.fundamentals(symbol)
-    q = quality.compute(f.statements, f.sector)
+    q = quality.compute(f.statements, f.sector, industry=f.industry, symbol=symbol)
     return {"symbol": symbol, "overall_0_100": _r(q.overall, 1), "values": {k: _r(v) for k, v in q.values.items()},
             "scores": {k: _r(v, 1) for k, v in q.scores.items()}, "notes": q.notes, "source": f.source, "as_of": _now()}
 
@@ -412,7 +432,7 @@ def screen_eu_stocks(countries: list | None = None, sector: str | None = None, s
 def investor_lens(symbol: str) -> dict:
     """Lynch and Buffett tests for one company: Lynch category, PEG, dividend-adjusted PEG, debt, ROE consistency, margins,
     owner earnings, debt repayment, interest cover, $1 test, owner-earnings yield vs bond yield, owner-earnings value."""
-    from ..analysis import lenses
+    from ..analysis import lenses, sanity
 
     res, f, ctx = lenses.for_symbol(symbol)
     pack = lambda cs: [{"test": c.name, "value": c.value, "threshold": c.threshold,  # noqa: E731
@@ -426,6 +446,9 @@ def investor_lens(symbol: str) -> dict:
             "price_in_statement_currency": _r(iv["price"], 2), "assumptions": {"growth_used": _r(iv["growth_used"]),
                                                                                "discount_rate": _r(iv["discount_rate"]),
                                                                                "margin_of_safety": iv["margin_of_safety"]},
+            "market_cap_all_share_classes": _r(res.metrics["market_cap"], 0), "pe": _r(res.metrics["pe"], 2),
+            "dividend_yield": _r(res.metrics["div_yield"]), "price_to_book": _r(res.metrics["pb"], 3),
+            "data_checks": ([sanity.outlier_message(res.data_flags)] if res.data_flags else []),
             "notes": res.notes, "source": f"{ctx['statements_source']}; bond yield: {ctx['bond_source']}", "as_of": _now()}
 
 
