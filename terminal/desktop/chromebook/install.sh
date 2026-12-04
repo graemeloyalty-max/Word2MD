@@ -80,9 +80,33 @@ Exec=$HERE/update-terminal.sh
 Name=Stop the terminal server
 Exec=$HERE/stop-terminal.sh
 EOF
+# ChromeOS ignores right-click actions on Linux apps, so Update and Stop are also separate launcher icons
+cp "$HERE/icon-update.png" "$ICON_DIR/global-equity-terminal-update.png"
+cp "$HERE/icon-stop.png" "$ICON_DIR/global-equity-terminal-stop.png"
+cat > "$APPS_DIR/global-equity-terminal-update.desktop" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Update Global Equity Terminal
+Comment=Download the latest version and restart the terminal if it's open
+Exec=$HERE/update-terminal.sh
+Icon=$ICON_DIR/global-equity-terminal-update.png
+Terminal=false
+Categories=Office;Finance;
+ENTRY
+cat > "$APPS_DIR/global-equity-terminal-stop.desktop" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Stop Global Equity Terminal
+Comment=Stop the terminal running in the background
+Exec=$HERE/stop-terminal.sh
+Icon=$ICON_DIR/global-equity-terminal-stop.png
+Terminal=false
+Categories=Office;Finance;
+ENTRY
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
 
 say "Done"
 echo "Open the Chromebook launcher (Everything button) and look for 'Global Equity Terminal' (in the 'Linux apps' folder)."
-echo "Right-click it > Pin to shelf for one-click access."
+echo "Also there: 'Update Global Equity Terminal' and 'Stop Global Equity Terminal'."
+echo "To pin to the shelf: right-click the icon (two-finger tap, or Alt+click) > Pin to shelf."
 [[ $WITH_CHROMIUM == 0 ]] && echo "Without Chromium it opens in a normal Chrome tab; run 'bash install.sh' later to add the app window."
