@@ -440,3 +440,8 @@ Which companies Yahoo does **not** reliably cover with financial statements, mea
 - Paced requests with back-off; results saved after every company, so a run resumes where it stopped.
 - Results: `coverage/europe_index_yahoo_coverage.csv` (all) and `…_NOT_COVERED.csv` (the list). A second tab checks any tickers you paste.
 - Re-run any time: `cd terminal && python -m gterm.coverage --europe`.
+
+## Desktop app on a Chromebook
+`desktop/chromebook/`: `install.sh` (one-time: Python environment, packages, launcher icon, optional Chromium for an app window),
+`start-terminal.sh` (starts the server on 127.0.0.1 if needed, installs new packages after a `git pull`, opens an app window),
+`stop-terminal.sh`. Step-by-step guide: `desktop/chromebook/README.md`.
