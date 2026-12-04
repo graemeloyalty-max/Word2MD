@@ -189,6 +189,40 @@ def _with_cvm(symbol: str, src: str, use_cache: bool) -> Fundamentals:
 
 
 def fundamentals(symbol: str, use_edgar: bool | None = None, use_cache: bool = True) -> Fundamentals:
+    """Statements from the best available source (see _fundamentals_core), plus any annual-report PDF figures you approved."""
+    from .. import pdf_statements
+
+    symbol = symbol.strip().upper()
+    rec = pdf_statements.load_approved(symbol)
+    if rec is None:
+        return _fundamentals_core(symbol, use_edgar, use_cache)
+    try:
+        f = _fundamentals_core(symbol, use_edgar, use_cache)
+        has = any(f.statements[k].shape[1] for k in f.statements)
+    except DataSourceError as err:
+        try:
+            f = get_source().get_fundamentals(symbol, profile_only=True)
+        except (DataSourceError, TypeError):
+            raise err from None
+        has = False
+    stmts, notes = pdf_statements.to_statements(rec)
+    ccy = rec.get("currency") or f.financial_currency
+    if has and ccy != f.financial_currency:
+        return dataclasses.replace(f, adjustments=list(f.adjustments) + [
+            f"Your annual-report PDF figures are in {ccy}, the other statements in {f.financial_currency}: not combined."])
+    if not has:
+        return dataclasses.replace(f, statements=stmts, adjustments=notes, financial_currency=ccy,
+                                   source=f"annual report PDF + {f.source}", history_source="(annual report PDF)")
+    merged, added, filled, held = esef_source.merge(f.statements, stmts)
+    msg = [notes[0] + (f" Added {', '.join(map(str, added))}" if added else " No extra years") + f"; {filled} blank value(s) filled."]
+    if held:
+        msg.append(f"PDF lines not spliced onto older years (disagree with the main source by >10% in a shared year): "
+                   f"{', '.join(sorted(set(held)))}.")
+    return dataclasses.replace(f, statements=merged, adjustments=list(f.adjustments) + msg,
+                               history_source=(f.history_source + " + annual report PDF").strip())
+
+
+def _fundamentals_core(symbol: str, use_edgar: bool | None = None, use_cache: bool = True) -> Fundamentals:
     """Normalised statements. US companies come from SEC EDGAR when that's the chosen source (Settings), falling back to
     Yahoo with a note if EDGAR fails. use_edgar=True forces 'Yahoo plus older EDGAR years' (kept for older callers)."""
     symbol = symbol.strip().upper()

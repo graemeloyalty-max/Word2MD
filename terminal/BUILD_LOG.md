@@ -666,3 +666,19 @@ You asked "what is the emerging market condition in South Africa currently like?
   JSON both load. `macro.china_10y` reads ChinaMoney first (clean JSON, curve CYCC000), falls back to parsing the MoF page.
   Cross-check: both 1.55% on 2026-12-02. Hosts added to the Claude environment: yield.chinabond.com.cn, www.chinabond.com.cn,
   www.chinamoney.com.cn. Tests: 228 passing.
+
+---
+
+## Pull request #1 merged; annual-report PDF extraction (4 Dec 2026)
+- **PR #1** (https://github.com/graemeloyalty-max/Word2MD/pull/1) merged everything into `main` at your request: it only added
+  `terminal/` and `.devcontainer/`; mergeable and clean; no CI checks on the repo. The working branch was fast-forwarded to `main`.
+- **PDF extraction** (`gterm/pdf_statements.py`, `pages/27_Annual_Report_PDF.py`): page finder → AI JSON → checks → your approval →
+  saved in data/pdf_statements/ → merged in `registry.fundamentals` (on top of Yahoo/SEC/ESEF/CVM, or alone if none).
+- Built and tested on a generated 11-page report with decoy pages and company-only columns. Findings from the live Gemini runs:
+  - first run: 47/48 found; the miss was a "–" (zero) → zeros count as found on the line's page;
+  - total debt was skipped because the AI was told not to add numbers → it now gives borrowings, and the terminal adds leases;
+  - the checker accepted "600 120" inside "4 600 120" (space thousands separator) → whole-number matching; that then rejected
+    side-by-side columns ("351 900 290 100") → a match touching digits counts only next to the AI's other-year value;
+    then company-only columns after the group pair caused false flags → the confirmed pair ignores what follows.
+  - final live run: 50 of 50 found, balance sheet balanced both years.
+- Tests: 236 passing (9 new, incl. a generated PDF and the registry path for a ticker with no other statements).

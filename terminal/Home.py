@@ -122,6 +122,7 @@ def build_progress():
 | 6 | Derivatives, M&A, ownership, alternatives, prediction markets, paper trading, workspace tools, access & audit | ✅ |
 | 7 | Emerging markets: JSE & EM peers, local risk-free rates, country dashboard, screener (free data) | ✅ |
 | 8 | Free data: SEC EDGAR (US), ESEF filings (Europe), CVM (Brazil), BIS rates & inflation, US screener | ✅ |
+| 9 | Annual-report PDF → statements (AI extraction, checked against the PDF, you approve) | ✅ |
 """)
 
 

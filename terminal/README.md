@@ -415,3 +415,19 @@ no clean free source found.
   fields you change are updated.
 - **China:** the CFETS government bond yield curve from ChinaMoney (the interbank market operator), with the Ministry of Finance /
   ChinaBond curve page as a backup. Both gave 1.55% for 10 years on 2 Dec 2026. No key. Indonesia is still a placeholder (set your own).
+
+## Annual report PDF → statements, in plain English (page 27)
+For companies with no free data feed (JSE small caps, Nigeria, Kenya…):
+1. **Choose the PDF** (upload or pick from Notes & Files) and the ticker to attach the figures to.
+2. **Statement pages are found automatically** by scoring each page for statement titles and numbers; add or remove pages
+   (e.g. a notes page for depreciation). Only these pages go to the AI, which keeps one request within free limits.
+3. **The AI extracts** group (consolidated) figures for every year shown, with currency and unit, as JSON. It is told never to
+   compute or guess: borrowings and leases come separately and the terminal adds them up itself.
+4. **Checks:** every number must appear in the PDF text as a whole number. Space-separated thousands make "4 600 120" ambiguous,
+   so a match touching other digits only counts if the AI's other-year value sits right next to it in the same order. This
+   catches dropped digits and unit errors. The balance sheet must balance within 1%, and profit before tax − tax is compared
+   with net income.
+5. **You review** (edit any value; checks re-run) and **approve**. Approved figures are saved per ticker and merged into Equity
+   Research with the same 10% agreement safeguard as the European filings, or used alone where no other statements exist.
+Tested on a 11-page sample report (group + company columns, R'000, brackets): Gemini extracted 50 values, 50 found in the PDF,
+balance sheet balanced. Text PDFs only (no OCR for scanned reports).
