@@ -459,3 +459,13 @@ Safety: Claude gets **only** the terminal's read-only research tools (`--strict-
 tools, `--permission-mode dontAsk` = anything else refused, never prompted). Any `ANTHROPIC_API_KEY` is removed for the call so
 it uses your subscription, not an API bill. Usage counts against your plan's limits. Code: `gterm/ai/claude_code.py`,
 `gterm/claude_mcp_server.py`.
+
+## European Screener, in plain English (page 29)
+About 950 European index members (from the Coverage Check list) screened on Yahoo's key figures: market cap in euros, P/E,
+forward P/E, EV/EBITDA, EV/Sales, P/B, dividend yield, revenue growth (latest quarter, y/y), margins, ROE, debt/equity, 1-year return.
+- **Currency fix:** where reporting and trading currencies differ (Shell: dollars vs pence), Yahoo's EV/EBITDA and EV/Sales mix
+  them; they're recomputed at today's FX rate (Shell 3.8x -> 4.9x). P/E and P/B are Yahoo's (already consistent).
+- **Snapshot:** "Build / refresh snapshot" checks every company at a safe pace (~15-20 min first time, resumable, each company
+  cached 24 h) and saves data/eu_screener.csv, so the page then opens instantly. Or: `python -m gterm.data.eu_screener --build`.
+- Filters: country, sector, size band, max P/E, max EV/EBITDA, min dividend yield, ROE, revenue growth, operating margin; rank;
+  quality-vs-price chart; CSV download. **AI tool:** `screen_eu_stocks` (chat, research team's Valuation agent, and Claude via MCP).
