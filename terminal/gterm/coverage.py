@@ -48,6 +48,18 @@ EUROPE = {
 
 
 def _get(url: str, pause: float = 5.0, tries: int = 4) -> str:
+    """Paced GET with back-off; pages are cached for 7 days so a resumed run doesn't re-read them (Wikipedia rate-limits)."""
+    from .core import cache
+
+    key = f"coverage|{url}"
+    if (hit := cache.get(key, 7 * 86400)) is not None:
+        return hit
+    text = _fetch(url, pause, tries)
+    cache.put(key, text)
+    return text
+
+
+def _fetch(url: str, pause: float, tries: int) -> str:
     for attempt in range(tries):
         time.sleep(pause)
         try:
