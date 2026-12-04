@@ -45,7 +45,7 @@ def list_reports() -> list[dict]:
     for p in sorted(_dir().glob("*.json"), reverse=True):
         try:
             d = json.loads(p.read_text())
-            out.append({"path": p, "title": d.get("title", p.stem), "created": d.get("created", "")})
+            out.append({"path": p, "title": d.get("title", p.stem), "created": d.get("created", ""), "kind": d.get("kind", "team")})
         except json.JSONDecodeError:
             continue
     return out

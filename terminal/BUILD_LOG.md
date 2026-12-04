@@ -736,3 +736,9 @@ You asked "what is the emerging market condition in South Africa currently like?
   parameter's valid values into the tool description. (3) Country snapshot extended to 10 developed markets (US, DE, FR, UK,
   JP, IT, ES, NL, CH, SE), with BIS inflation per country and the ECB rate for euro members.
 - Verified with the exact failing requests from the report; tests: 246 passing.
+
+### Claude answers saved to Reports (4 Dec 2026)
+- The bridge now reads Claude Code's step-by-step output (`--output-format stream-json --verbose`) to record every tool call
+  and its result, so a saved Claude report has the same Sources table as a research-team report. Plain JSON output still works.
+- Saved automatically from the Claude tab and from `ask_claude` (MCP); listed in Reports with a 🟠 Claude marker; Word/PDF/Markdown
+  export unchanged. Tests: 247 passing (stream parsing, tool steps, report save + Word/PDF export).

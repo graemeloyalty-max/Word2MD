@@ -450,6 +450,8 @@ Which companies Yahoo does **not** reliably cover with financial statements, mea
 Claude Code (installed and signed in with your Claude subscription) has a headless mode, `claude -p "question"`. The terminal
 uses it in two places:
 - **AI Research → 🟠 Claude tab:** type a question; Claude researches it with the terminal's tools and returns a cited answer.
+  Every answer is saved automatically to **AI Research → 📄 Reports** (marked 🟠 Claude), with a Sources table of each tool call
+  (data source and date) and Word / PDF / Markdown downloads. Answers requested through `ask_claude` are saved there too.
 - **MCP Connections → Add claude-research:** an MCP server with one tool, `ask_claude`, so your Gemini/Groq chat and agents can
   delegate hard questions to Claude (calls may take minutes, so this server gets a 10-minute time limit).
 

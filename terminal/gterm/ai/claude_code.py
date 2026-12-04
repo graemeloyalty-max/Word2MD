@@ -41,6 +41,10 @@ class ClaudeAnswer:
     seconds: float
     turns: int | None = None
     cost_usd: float | None = None  # what the same usage would cost on the API: informational on a subscription
+    steps: list = field(default_factory=list)  # every tool call: {"agent", "tool", "args", "result"} (for the Sources table)
+    model: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
     raw: dict = field(default_factory=dict)
 
 
@@ -59,7 +63,7 @@ def mcp_config() -> dict:
 
 
 def build_command(question: str, claude: str, model: str | None = None) -> list[str]:
-    cmd = [claude, "-p", question, "--output-format", "json",
+    cmd = [claude, "-p", question, "--output-format", "stream-json", "--verbose",  # step-by-step: records every tool call
            "--mcp-config", json.dumps(mcp_config()), "--strict-mcp-config",  # only the terminal's tools, nothing else configured
            "--tools", "",                                                     # no built-in tools: no files, no shell
            "--allowedTools", f"mcp__{SERVER_NAME}",                           # all research tools of the terminal's server
@@ -77,19 +81,68 @@ def clean_env() -> dict:
     return env
 
 
-def parse_output(stdout: str) -> dict:
-    """The JSON result object (the last JSON line if there are several)."""
-    for line in reversed([l for l in stdout.strip().splitlines() if l.strip()]):
+def _tool_result_payload(content) -> dict:
+    """A tool result's content (text blocks holding the terminal's JSON) -> dict."""
+    if isinstance(content, list):
+        content = "".join(b.get("text", "") for b in content if isinstance(b, dict))
+    try:
+        obj = json.loads(content) if isinstance(content, str) else content
+        return obj if isinstance(obj, dict) else {"value": obj}
+    except (json.JSONDecodeError, TypeError):
+        return {"text": str(content)[:500]}
+
+
+def parse_stream(stdout: str) -> tuple[dict, list]:
+    """Claude Code output -> (final result object, tool steps). Handles stream-json (one event per line) and plain json."""
+    result, calls, order = {}, {}, []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
         try:
-            obj = json.loads(line)
-            if isinstance(obj, dict):
-                return obj
+            ev = json.loads(line)
         except json.JSONDecodeError:
             continue
-    try:
-        return json.loads(stdout)
-    except json.JSONDecodeError as exc:
-        raise ClaudeCodeError(f"Unexpected output from Claude Code: {stdout[:300]}") from exc
+        if not isinstance(ev, dict):
+            continue
+        if ev.get("type") == "result" or "result" in ev and "is_error" in ev:
+            result = ev
+            continue
+        msg = ev.get("message") or {}
+        for block in msg.get("content") or [] if isinstance(msg.get("content"), list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use":
+                calls[block.get("id")] = {"agent": "Claude", "tool": str(block.get("name", "")).split("__")[-1],
+                                          "args": block.get("input") or {}, "result": {}}
+                order.append(block.get("id"))
+            elif block.get("type") == "tool_result" and block.get("tool_use_id") in calls:
+                calls[block["tool_use_id"]]["result"] = _tool_result_payload(block.get("content"))
+    if not result:
+        try:  # a single JSON object (older Claude Code, or --output-format json)
+            result = json.loads(stdout)
+        except json.JSONDecodeError as exc:
+            raise ClaudeCodeError(f"Unexpected output from Claude Code: {stdout[:300]}") from exc
+    return result, [calls[i] for i in order]
+
+
+def parse_output(stdout: str) -> dict:
+    return parse_stream(stdout)[0]
+
+
+def to_report(question: str, ans: "ClaudeAnswer", via: str = "AI Research → Claude") -> dict:
+    """The research-team report format, so Claude's answers appear in AI Research → Reports with a Sources table."""
+    from datetime import datetime, timezone
+
+    return {"question": question, "note": ans.answer, "steps": ans.steps, "kind": "claude", "via": via,
+            "usage": {"Claude": [ans.input_tokens, ans.output_tokens, "Claude Code (your subscription)", ans.model or "Claude"]},
+            "created": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "plan": {}, "errors": {}}
+
+
+def save_report(question: str, ans: "ClaudeAnswer", via: str = "AI Research → Claude"):
+    from .. import reports
+
+    return reports.save(to_report(question, ans, via))
 
 
 def research(question: str, model: str | None = None, timeout: int = 600, runner=subprocess.run) -> ClaudeAnswer:
@@ -109,7 +162,7 @@ def research(question: str, model: str | None = None, timeout: int = 600, runner
     out = (proc.stdout or "").strip()
     if not out:
         raise ClaudeCodeError(f"Claude Code returned nothing (exit {proc.returncode}): {(proc.stderr or '')[:300]}")
-    data = parse_output(out)
+    data, steps = parse_stream(out)
     text = str(data.get("result") or "")
     if data.get("is_error") or proc.returncode != 0:
         low = text.lower()
@@ -119,5 +172,10 @@ def research(question: str, model: str | None = None, timeout: int = 600, runner
         if "limit" in low and ("usage" in low or "rate" in low):
             raise ClaudeCodeError(f"Your Claude plan's usage limit was reached: {text[:200]}")
         raise ClaudeCodeError(f"Claude Code error: {text[:300] or (proc.stderr or '')[:300]}")
+    usage = data.get("usage") or {}
+    models = list((data.get("modelUsage") or {}).keys())
     return ClaudeAnswer(answer=text, seconds=round(time.time() - t0, 1), turns=data.get("num_turns"),
-                        cost_usd=data.get("total_cost_usd"), raw=data)
+                        cost_usd=data.get("total_cost_usd"), raw=data, steps=steps, model=models[0] if models else (model or ""),
+                        input_tokens=int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+                        + int(usage.get("cache_creation_input_tokens") or 0),
+                        output_tokens=int(usage.get("output_tokens") or 0))
