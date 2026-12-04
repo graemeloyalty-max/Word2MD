@@ -10,6 +10,7 @@ def test_yahoo_symbol_rules():
     assert cov.yahoo_symbol("AC.PA", ".PA") == "AC.PA"
     assert cov.yahoo_symbol("RR.", ".L") == "RR.L"
     assert cov.yahoo_symbol("NOVO B", ".CO") == "NOVO-B.CO"
+    assert cov.yahoo_symbol("AIR.PA", ".DE") == "AIR.PA"  # listed on another exchange: kept
 
 
 def test_constituents_table_skips_history_and_navboxes():

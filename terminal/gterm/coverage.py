@@ -80,6 +80,10 @@ def constituents_table(html: str) -> pd.DataFrame | None:
     return best
 
 
+KNOWN_SUFFIXES = {".PA", ".DE", ".L", ".AS", ".SW", ".BR", ".MC", ".MI", ".ST", ".HE", ".CO", ".OL", ".LS", ".VI", ".IR", ".WA",
+                  ".AT", ".F", ".XETRA"}
+
+
 def yahoo_symbol(ticker: str, suffix: str) -> str:
     """'BT.A' + '.L' -> 'BT-A.L'; 'SIX: BAER' -> 'BAER.SW'; 'ATCO A' -> 'ATCO-A.ST'; already-suffixed tickers kept."""
     t = str(ticker).strip().upper()
@@ -87,6 +91,8 @@ def yahoo_symbol(ticker: str, suffix: str) -> str:
     t = re.sub(r"\[.*?\]", "", t).strip()
     if t.endswith(suffix.upper()):
         return t
+    if re.search(r"\.(" + "|".join(s.strip(".") for s in KNOWN_SUFFIXES) + r")$", t):
+        return t  # already a Yahoo ticker on another exchange (Airbus is listed as AIR.PA on the DAX page)
     t = t.rstrip(".")
     t = re.sub(r"[ .]+", "-", t)
     return t + suffix
@@ -205,13 +211,52 @@ def run(out_csv: Path | None = None, indices: dict = EUROPE, pause: float = 2.5,
     return df
 
 
+def recheck(out_csv: Path | None = None, pause: float = 2.5, log=print) -> pd.DataFrame:
+    """Second pass over flagged companies: retry with the ticker as listed, then a Yahoo name search on the right exchange,
+    so a ticker-conversion mistake or a renamed share class isn't reported as a coverage gap."""
+    out_csv = out_csv or OUT_DIR / "europe_index_yahoo_coverage.csv"
+    df = pd.read_csv(out_csv, dtype={"listed_ticker": str, "isin": str})
+    idx = df.index[df["covered"] != True]  # noqa: E712
+    log(f"Re-checking {len(idx)} flagged companies")
+    for n, i in enumerate(idx, 1):
+        r = df.loc[i]
+        tried = {str(r["yahoo_symbol"])}
+        cands = []
+        lt = str(r.get("listed_ticker") or "")
+        if lt and lt != "nan":
+            cands.append((yahoo_symbol(lt, r["suffix"]), "listed ticker (fixed)"))
+        for c, how in cands + [(None, "name search")]:
+            if c is None:
+                c = resolve_by_search(str(r["company"]), r["suffix"])
+                time.sleep(pause)
+            if not c or c in tried:
+                continue
+            tried.add(c)
+            res = check_statements(c)
+            time.sleep(pause)
+            if res.get("covered") or res.get("years", 0) > (df.at[i, "years"] or 0):
+                for k, v in {**res, "yahoo_symbol": c, "matched_by": how}.items():
+                    df.at[i, k] = v
+                if res.get("covered"):
+                    break
+        if n % 25 == 0:
+            log(f"{n}/{len(idx)} re-checked")
+            df.to_csv(out_csv, index=False)
+    df.to_csv(out_csv, index=False)
+    write_flagged(df, out_csv.with_name(out_csv.stem + "_NOT_COVERED.csv"))
+    return df
+
+
 def write_flagged(df: pd.DataFrame, path: Path) -> None:
     flagged = df[df["covered"] == False].sort_values(["country", "index", "company"])  # noqa: E712
     flagged[["country", "index", "company", "listed_ticker", "isin", "yahoo_symbol", "years", "filled", "reason"]].to_csv(path, index=False)
 
 
 if __name__ == "__main__":
-    if "--europe" in sys.argv:
+    if "--recheck" in sys.argv:
+        res = recheck()
+        print(f"Re-check done: {int((res['covered'] == False).sum())} still not reliably covered.")  # noqa: E712
+    elif "--europe" in sys.argv:
         res = run()
         n = len(res)
         print(f"Done: {n} companies, {int((res['covered'] == False).sum())} not reliably covered, "  # noqa: E712
