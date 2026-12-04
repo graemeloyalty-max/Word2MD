@@ -5,6 +5,7 @@ from (ground rule 2). Results are kept compact: tokens cost quota on free tiers.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 import numpy as np
@@ -12,6 +13,7 @@ import pandas as pd
 
 from ..analysis import country as ctry
 from ..analysis import dcf, multiples, quality
+from ..analysis import emerging as emerging_markets
 from ..core import fx, indicators
 from ..core.statements import latest, series
 from ..data import macro, news, registry
@@ -120,7 +122,74 @@ def get_quality_score(symbol: str) -> dict:
             "scores": {k: _r(v, 1) for k, v in q.scores.items()}, "notes": q.notes, "source": f.source, "as_of": _now()}
 
 
+
+# ---------------------------------------------------------------- forgiving names
+# Over MCP, outside AIs (Claude) see these parameters as free text without the list of valid values, so they ask for
+# "GDP growth", "UK" or "Bank of England". Map everyday names to the terminal's labels; otherwise reply with the valid list.
+INDICATOR_SYNONYMS = {"gdp": "Real GDP growth", "gdp growth": "Real GDP growth", "growth": "Real GDP growth",
+                      "economic growth": "Real GDP growth", "real gdp": "Real GDP growth",
+                      "inflation": "Inflation (CPI)", "cpi": "Inflation (CPI)", "consumer prices": "Inflation (CPI)",
+                      "unemployment": "Unemployment", "unemployment rate": "Unemployment", "jobless rate": "Unemployment",
+                      "current account": "Current account balance", "trade": "Trade (exports + imports)",
+                      "debt": "Government debt", "public debt": "Government debt", "government debt to gdp": "Government debt",
+                      "debt to gdp": "Government debt"}
+COUNTRY_SYNONYMS = {"uk": "United Kingdom", "britain": "United Kingdom", "great britain": "United Kingdom", "england": "United Kingdom",
+                    "us": "United States", "usa": "United States", "u.s.": "United States", "america": "United States",
+                    "eurozone": "Euro area", "euro zone": "Euro area", "euro area": "Euro area", "ea": "Euro area",
+                    "korea": "South Korea", "republic of korea": "South Korea", "turkiye": "Turkey", "türkiye": "Turkey",
+                    "rsa": "South Africa", "sa": "South Africa", "uae": "United Arab Emirates", "holland": "Netherlands",
+                    "the netherlands": "Netherlands", "czechia": "Czech Republic", "ksa": "Saudi Arabia"}
+BANK_SYNONYMS = {"fed": "US Fed funds (effective)", "federal reserve": "US Fed funds (effective)", "fomc": "US Fed funds (effective)",
+                 "us": "US Fed funds (effective)", "united states": "US Fed funds (effective)", "fed funds": "US Fed funds (effective)",
+                 "ecb": "ECB deposit facility", "european central bank": "ECB deposit facility", "euro area": "ECB deposit facility",
+                 "eurozone": "ECB deposit facility", "ecb refinancing": "ECB main refinancing", "ecb mro": "ECB main refinancing",
+                 "boe": "United Kingdom policy rate (BIS)", "bank of england": "United Kingdom policy rate (BIS)",
+                 "uk": "United Kingdom policy rate (BIS)", "united kingdom": "United Kingdom policy rate (BIS)",
+                 "sarb": "South Africa policy rate (BIS)", "south african reserve bank": "South Africa policy rate (BIS)",
+                 "boj": "Japan policy rate (BIS)", "bank of japan": "Japan policy rate (BIS)", "rbi": "India policy rate (BIS)",
+                 "bcb": "Brazil policy rate (BIS)", "selic": "Brazil policy rate (BIS)", "banxico": "Mexico policy rate (BIS)",
+                 "pboc": "China policy rate (BIS)", "cbrt": "Turkey policy rate (BIS)"}
+
+
+def _norm(x: str) -> str:
+    return re.sub(r"\s+", " ", str(x or "").strip().lower())
+
+
+def resolve(value: str, options, synonyms: dict, what: str) -> str:
+    """Exact label (any case) -> synonym -> unique partial match -> ValueError listing the valid options."""
+    opts = list(options)
+    v = _norm(value)
+    for o in opts:
+        if _norm(o) == v:
+            return o
+    if v in synonyms and synonyms[v] in opts:
+        return synonyms[v]
+    hits = [o for o in opts if v and (v in _norm(o) or _norm(o) in v)]
+    if len(hits) == 1:
+        return hits[0]
+    raise ValueError(f"Unknown {what} {value!r}. Use one of: {', '.join(opts)}.")
+
+
+def resolve_bank(value: str) -> str:
+    """Also accepts a country name: 'Brazil' -> 'Brazil policy rate (BIS)'; euro members -> the ECB."""
+    labels = list(macro.POLICY_RATES)
+    v = _norm(value)
+    if v in {_norm(c) for c in EURO_MEMBERS}:
+        return "ECB deposit facility"
+    for o in labels:
+        if _norm(o) == f"{v} policy rate (bis)":
+            return o
+    return resolve(value, labels, BANK_SYNONYMS, "central bank")
+
+
+EURO_MEMBERS = {"Germany", "France", "Italy", "Spain", "Netherlands", "Belgium", "Austria", "Finland", "Ireland", "Portugal",
+                "Greece", "Luxembourg", "Slovakia", "Slovenia", "Estonia", "Latvia", "Lithuania", "Croatia", "Cyprus", "Malta"}
+
+
 def get_macro_indicator(indicator: str, country: str, source: str = "World Bank") -> dict:
+    indicator = resolve(indicator, macro.INDICATORS, INDICATOR_SYNONYMS, "indicator")
+    country = resolve(country, macro.COUNTRIES, COUNTRY_SYNONYMS, "country")
+    source = "IMF" if _norm(source) in ("imf", "imf weo", "world economic outlook") else "World Bank"
     note = None
     try:
         ms = macro.country_indicator(indicator, country, source)
@@ -143,8 +212,14 @@ EM_PEERS = ["South Africa", "Brazil", "India", "China"]
 
 def compare_countries(indicator: str, countries: list | None = None) -> dict:
     """Latest values of one indicator for several countries (default: South Africa vs emerging-market peers)."""
+    indicator = resolve(indicator, macro.INDICATORS, INDICATOR_SYNONYMS, "indicator")
     rows, errors = {}, {}
-    for c in countries or EM_PEERS:
+    for c0 in countries or EM_PEERS:
+        try:
+            c = resolve(c0, macro.COUNTRIES, COUNTRY_SYNONYMS, "country")
+        except ValueError as exc:
+            errors[str(c0)] = str(exc)[:300]
+            continue
         try:
             ms = macro.country_indicator(indicator, c, "World Bank")
             s = ms.series.dropna()
@@ -201,6 +276,7 @@ def get_sarb_rates() -> dict:
 
 
 def get_policy_rate(bank: str) -> dict:
+    bank = resolve_bank(bank)
     ms = macro.policy_rate(bank)
     d, v = ms.last
     return {"rate": bank, "level_pct": _r(v, 3), "date": f"{d:%Y-%m-%d}", "source": ms.source, "as_of": _now()}
@@ -231,8 +307,7 @@ def get_country_snapshot(country: str) -> dict:
     """Emerging-market snapshot: stock index 1y return in local currency and USD, currency vs USD, 10y yield, CRP, IMF growth/inflation."""
     from ..analysis import emerging
 
-    if country not in emerging.MARKETS:
-        return {"error": f"No market data for {country}. Available: {', '.join(emerging.MARKETS)}."}
+    country = resolve(country, emerging.MARKETS, COUNTRY_SYNONYMS, "country")
     r = emerging.add_rates(pd.DataFrame([emerging.market_row(country)])).iloc[0].to_dict()
     return {"country": country, "index": r["Index"], "index_date": str(r.get("Index date", "")),
             "index_return_1y_local": _r(r.get("Index 1y (local)")), "index_return_1y_usd": _r(r.get("Index 1y (USD)")),
@@ -331,8 +406,8 @@ TOOLS = {
                        _schema({}, [])),
     "get_policy_rate": (get_policy_rate, "Latest central bank policy rate.",
                         _schema({"bank": {"type": "string", "enum": list(macro.POLICY_RATES)}}, ["bank"])),
-    "get_country_snapshot": (get_country_snapshot, "Emerging-market country snapshot: stock index 1y return in local currency and USD, currency vs USD, 10y government yield, country risk premium, IMF growth and inflation for this year.",
-                             _schema({"country": {"type": "string", "enum": ["South Africa", "Brazil", "India", "China", "Taiwan", "South Korea", "Mexico", "Indonesia", "Malaysia", "Thailand", "Turkey", "Saudi Arabia", "Poland", "Egypt", "Colombia"]}}, ["country"])),
+    "get_country_snapshot": (get_country_snapshot, "Country snapshot (emerging and developed markets): stock index 1y return in local currency and USD, currency vs USD, 10y government yield, country risk premium, IMF growth and inflation for this year.",
+                             _schema({"country": {"type": "string", "enum": list(emerging_markets.MARKETS)}}, ["country"])),
     "screen_stocks": (screen_stocks, "Screen JSE ('South Africa') or emerging-market ('Emerging') large caps: cheapest by a multiple or best/biggest by return or market cap, optionally within one sector.",
                       _schema({"market": {"type": "string", "enum": ["South Africa", "Emerging"]},
                                "sector": {"type": "string", "enum": ["Technology", "Communication Services", "Consumer Cyclical", "Consumer Defensive", "Healthcare", "Financial Services", "Industrials", "Energy", "Basic Materials", "Utilities", "Real Estate"]},

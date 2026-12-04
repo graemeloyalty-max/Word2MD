@@ -723,3 +723,16 @@ You asked "what is the emerging market condition in South Africa currently like?
 - Live checks: both MCP servers start and list their tools (16 research tools; ask_claude). A check of the real CLI with this
   sandbox's own Claude access (not yours) confirmed every option is accepted and the JSON result parses; no further Claude calls
   were made from the sandbox. Your first real use (in the codespace, signed in) is the end-to-end test.
+
+---
+
+## Fix: Claude's research report couldn't load official macro data (4 Dec 2026)
+- Symptom (your Claude report): country comparisons, IMF data and ECB/Bank of England rates all failed; the snapshot only
+  covered emerging markets, so Claude fell back to news headlines.
+- Cause: over MCP, tool parameters reach Claude as plain text without the list of valid values (the Gemini/Groq chat gets the
+  list). Claude asked for "GDP growth", "ECB", "Bank of England"; the terminal only accepted exact labels -> KeyError.
+- Fix: (1) a forgiving name resolver (exact, synonyms such as UK/Fed/BoE/inflation, unique partial match), and otherwise an
+  error listing the valid values so the AI corrects itself; euro members map to the ECB rate. (2) The MCP server now writes each
+  parameter's valid values into the tool description. (3) Country snapshot extended to 10 developed markets (US, DE, FR, UK,
+  JP, IT, ES, NL, CH, SE), with BIS inflation per country and the ECB rate for euro members.
+- Verified with the exact failing requests from the report; tests: 246 passing.
