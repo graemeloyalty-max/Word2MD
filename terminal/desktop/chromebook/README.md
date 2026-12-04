@@ -17,19 +17,21 @@ Runs the terminal on your Chromebook in its own app window with a launcher icon.
    - The script installs Python packages and a small Chromium browser (for the app window). It asks nothing; it takes a few minutes.
    - To skip Chromium (the terminal then opens in a normal Chrome tab): `bash install.sh --no-chromium`.
 3. **Open it:** press the Everything (launcher) button, open the **Linux apps** folder and click **Global Equity Terminal**.
-   Right-click it → **Pin to shelf** for one click next time.
+   To pin it to the shelf: right-click (two-finger tap on the touchpad, or Alt+click) → **Pin to shelf**.
+   The same folder has **Update Global Equity Terminal** and **Stop Global Equity Terminal**.
 4. **Add your keys** once, in the app: Settings → API keys (Gemini, Groq, Alpaca, EVDS) and Settings → SEC EDGAR contact.
    They're saved in `Word2MD/terminal/.env` and `terminal/data/` on the Chromebook, never uploaded.
 
 ## Every day
 - **Open:** click the icon. The first start of the day takes a few seconds; after that it opens instantly.
 - **Close the window:** the terminal keeps running in the background, ready to reopen instantly.
-- **Stop it completely:** right-click the icon → *Stop the terminal server* (or shut down Linux from the shelf).
+- **Stop it completely:** click **Stop Global Equity Terminal** in the Linux apps folder (or shut down Linux from the shelf).
 
 ## Updating to the latest version
-**Right-click the icon → Update to the latest version.** It downloads the latest version from GitHub (`main`), installs any new
+**Click "Update Global Equity Terminal"** (Linux apps folder). It downloads the latest version from GitHub (`main`), installs any new
 Python packages and restarts the app if it was open. A notification says what happened. Your keys and data are never touched.
-- If you set up the app before the Update option existed, run `bash install.sh` once more to add it (it only adds what's missing).
+- If you set up the app before these icons existed, run `bash ~/Word2MD/terminal/desktop/chromebook/install.sh` once more
+  to add them (it only adds what's missing). ChromeOS doesn't show right-click actions for Linux apps, hence separate icons.
 - It refuses to update (and tells you) if app files were edited on the Chromebook, so nothing is overwritten.
 - Doing it by hand instead: in the Terminal app, `cd ~/Word2MD && git pull`, then click the icon.
 
