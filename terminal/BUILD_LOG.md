@@ -709,3 +709,17 @@ You asked "what is the emerging market condition in South Africa currently like?
   the first version took ~17 s/company (full profile + price) → statements-only check ~1.2 s; Yahoo's search fails on umlauts and
   legal suffixes ("Dürr AG") → simpler name spellings; stale tables (BEL 20 historical members, old AMX/AScX lists) → a
   "not currently traded" group instead of false gaps; 5 Austrian/German names were search failures, confirmed covered by hand.
+
+---
+
+## Claude research via Claude Code (4 Dec 2026)
+- You wanted Claude inside the app without an API key. The app's AI providers need an API, but Claude Code (Pro login) can be
+  run headless (`claude -p … --output-format json`). `gterm/ai/claude_code.py` runs it with the terminal's MCP server
+  (`--mcp-config` + `--strict-mcp-config`), no built-in tools (`--tools ""`), only `mcp__equity-terminal` allowed, `dontAsk`
+  mode, a research system prompt, and ANTHROPIC_API_KEY removed so the subscription is used.
+- Exposed twice: AI Research → Claude tab, and `gterm/claude_mcp_server.py` (`ask_claude`) with a one-click add on MCP
+  Connections. MCP servers now have a per-server timeout (default 60 s; claude-research 600 s).
+- Tests: 244 passing (command lock-down, key removal, success / not-signed-in / empty-output paths, MCP tool).
+- Live checks: both MCP servers start and list their tools (16 research tools; ask_claude). A check of the real CLI with this
+  sandbox's own Claude access (not yours) confirmed every option is accepted and the JSON result parses; no further Claude calls
+  were made from the sandbox. Your first real use (in the codespace, signed in) is the end-to-end test.

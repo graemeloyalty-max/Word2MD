@@ -445,3 +445,15 @@ Which companies Yahoo does **not** reliably cover with financial statements, mea
 `desktop/chromebook/`: `install.sh` (one-time: Python environment, packages, launcher icon, optional Chromium for an app window),
 `start-terminal.sh` (starts the server on 127.0.0.1 if needed, installs new packages after a `git pull`, opens an app window),
 `stop-terminal.sh`. Step-by-step guide: `desktop/chromebook/README.md`.
+
+## Claude as a research tool (your Claude plan, no API key)
+Claude Code (installed and signed in with your Claude subscription) has a headless mode, `claude -p "question"`. The terminal
+uses it in two places:
+- **AI Research → 🟠 Claude tab:** type a question; Claude researches it with the terminal's tools and returns a cited answer.
+- **MCP Connections → Add claude-research:** an MCP server with one tool, `ask_claude`, so your Gemini/Groq chat and agents can
+  delegate hard questions to Claude (calls may take minutes, so this server gets a 10-minute time limit).
+
+Safety: Claude gets **only** the terminal's read-only research tools (`--strict-mcp-config`, `--tools ""` = no file or shell
+tools, `--permission-mode dontAsk` = anything else refused, never prompted). Any `ANTHROPIC_API_KEY` is removed for the call so
+it uses your subscription, not an API bill. Usage counts against your plan's limits. Code: `gterm/ai/claude_code.py`,
+`gterm/claude_mcp_server.py`.

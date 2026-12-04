@@ -69,6 +69,26 @@ with st.form("add", clear_on_submit=True):
             st.success(f"Added {name}. Press Test to check it.")
             st.rerun()
 
+st.subheader("Claude as a research tool (your Claude plan, no API key)")
+from gterm.ai import claude_code  # noqa: E402
+
+_claude = claude_code.find_claude()
+st.markdown("Adds **`claude-research`**: one tool, `ask_claude`, that hands a question to **Claude via Claude Code** (signed in with "
+            "your Claude subscription). Claude researches it with this terminal's own tools and returns a cited answer, so your "
+            "Gemini/Groq agents can delegate hard questions to Claude. Claude gets **only** the research tools: no file or command access.")
+if not _claude:
+    st.warning("Claude Code isn't installed on this machine: `curl -fsSL https://claude.ai/install.sh | bash`, then run `claude` once "
+               "and `/login` with your Claude account.")
+elif any(x.name == "claude-research" for x in servers):
+    st.success("claude-research is connected. Ask Claude directly on AI Research → Claude tab, or let the Chat use `ask_claude`.")
+elif st.button("Add claude-research", type="primary"):
+    servers.append(mcp_client.MCPServerConfig("claude-research", "stdio", command=f"{sys.executable} -m gterm.claude_mcp_server",
+                                              timeout_s=600))
+    mcp_client.save_servers(servers)
+    audit.log("mcp.add", "claude-research (stdio)")
+    st.rerun()
+st.caption(f"Claude Code: {_claude or 'not found'} · each question takes ~30 s to a few minutes and counts against your plan's usage limits.")
+
 with st.expander("Example: connect this terminal to itself (a quick way to test MCP)"):
     st.markdown("Name `terminal`, type *Local command*, command:")
     st.code(f"{sys.executable} -m gterm.mcp_server", language="bash")

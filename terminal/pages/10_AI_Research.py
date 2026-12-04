@@ -5,7 +5,7 @@ import streamlit as st
 from gterm import reports, ui
 from gterm.ai import agent, mcp_client, team, tools
 from gterm.ai.providers import PROVIDERS, ProviderError
-from gterm.core import config
+from gterm.core import audit, config
 
 ui.page_setup("AI Research", "🤖")
 settings = config.load_settings()
@@ -34,7 +34,43 @@ def show_steps(steps, label_agent=False):
             st.code(json.dumps(s["result"], indent=1, default=str)[:4000], language="json")
 
 
-t_chat, t_team, t_agents, t_reports = st.tabs(["💬 Chat", "👥 Research team", "⚙️ Agents", "📄 Reports"])
+t_chat, t_team, t_claude, t_agents, t_reports = st.tabs(["💬 Chat", "👥 Research team", "🟠 Claude (your plan)", "⚙️ Agents", "📄 Reports"])
+
+with t_claude:
+    from gterm.ai import claude_code
+
+    st.markdown("Ask **Claude** directly. It runs through **Claude Code** signed in with your Claude subscription (no API key) and "
+                "researches with this terminal's tools (quotes, statements and filings, DCF, peers, quality, macro and policy rates, "
+                "country snapshots, screeners, shipping, news). Claude gets **only** these read-only tools: no file or command access.")
+    cpath = claude_code.find_claude()
+    if not cpath:
+        st.warning("Claude Code isn't installed on this machine. In a terminal: `curl -fsSL https://claude.ai/install.sh | bash`, "
+                   "then run `claude` once and `/login` (choose your Claude subscription account).")
+    else:
+        q = st.text_area("Research question", "Value SAP.DE with a DCF, compare its multiples with European tech peers, and summarise "
+                         "the risks.", height=100, key="claude_q")
+        cm1, cm2 = st.columns([1, 3])
+        model = cm1.selectbox("Model", ["default", "opus", "sonnet", "haiku"], help="'default' uses your Claude Code setting.")
+        cm2.caption("Takes ~30 s to a few minutes (Claude may call several tools). Counts against your plan's usage limits.")
+        if st.button("Ask Claude", type="primary", key="claude_go"):
+            with st.spinner("Claude is researching with the terminal's tools…"):
+                try:
+                    r = claude_code.research(q, None if model == "default" else model)
+                    st.session_state["claude_last"] = (q, r)
+                    audit.log("ai.claude_code", q[:80])
+                except claude_code.ClaudeCodeError as exc:
+                    st.error(str(exc))
+        if "claude_last" in st.session_state:
+            q0, r = st.session_state["claude_last"]
+            st.markdown(f"**Q:** {q0}")
+            st.markdown(r.answer)
+            meta = [f"{r.seconds:.0f} s"]
+            if r.turns:
+                meta.append(f"{r.turns} steps")
+            if r.cost_usd:
+                meta.append(f"≈ ${r.cost_usd:.2f} at API prices (not charged on a subscription)")
+            st.caption("Claude via Claude Code · " + " · ".join(meta))
+            st.download_button("Download answer (Markdown)", f"# {q0}\n\n{r.answer}".encode(), "claude_research.md")
 
 # ---------------------------------------------------------------- chat
 with t_chat:

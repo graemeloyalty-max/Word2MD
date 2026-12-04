@@ -38,6 +38,7 @@ class MCPServerConfig:
     url: str = ""  # http: e.g. "http://localhost:8000/mcp"
     env: dict = field(default_factory=dict)
     enabled: bool = True
+    timeout_s: int = CALL_TIMEOUT_S  # per call; longer for servers that do slow work (Claude research: 600)
 
 
 def _path():
@@ -135,13 +136,13 @@ async def _list(s):
 async def _call(s, tool, args):
     from mcp import Client
 
-    async with Client(_target(s), read_timeout_seconds=CALL_TIMEOUT_S) as c:
+    async with Client(_target(s), read_timeout_seconds=max(CALL_TIMEOUT_S, int(s.timeout_s or 0))) as c:
         return await c.call_tool(tool, args)
 
 
-def _run(coro):
+def _run(coro, timeout: float = CALL_TIMEOUT_S):
     try:
-        return asyncio.run(asyncio.wait_for(coro, CALL_TIMEOUT_S + 10))
+        return asyncio.run(asyncio.wait_for(coro, timeout + 10))
     except MCPError:
         raise
     except Exception as exc:  # connection refused, bad command, timeout, protocol errors…
@@ -207,6 +208,6 @@ def call(name: str, args: dict, route: dict | None = None) -> dict:
         return {"error": f"MCP tool {name} is not available (server disabled or unreachable)."}
     s, tool = route[name]
     try:
-        return format_result(s.name, tool, _run(_call(s, tool, args)))
+        return format_result(s.name, tool, _run(_call(s, tool, args), max(CALL_TIMEOUT_S, int(s.timeout_s or 0))))
     except MCPError as exc:
         return {"error": f"MCP server '{s.name}' failed: {exc}", "source": f"MCP server '{s.name}'"}
