@@ -23,7 +23,11 @@ def ask_claude(question: str) -> dict:
         r = claude_code.research(question)
     except claude_code.ClaudeCodeError as exc:
         return {"error": str(exc)}
-    return {"answer": r.answer, "seconds": r.seconds, "turns": r.turns,
+    try:
+        saved = claude_code.save_report(question, r, via="ask_claude (MCP)").name
+    except OSError:
+        saved = None
+    return {"answer": r.answer, "seconds": r.seconds, "turns": r.turns, "saved_report": saved,
             "source": "Claude via Claude Code (your subscription), using the terminal's tools"}
 
 

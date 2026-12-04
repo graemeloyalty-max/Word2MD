@@ -57,6 +57,7 @@ with t_claude:
                 try:
                     r = claude_code.research(q, None if model == "default" else model)
                     st.session_state["claude_last"] = (q, r)
+                    st.session_state["last_saved"] = str(claude_code.save_report(q, r))
                     audit.log("ai.claude_code", q[:80])
                 except claude_code.ClaudeCodeError as exc:
                     st.error(str(exc))
@@ -69,7 +70,10 @@ with t_claude:
                 meta.append(f"{r.turns} steps")
             if r.cost_usd:
                 meta.append(f"≈ ${r.cost_usd:.2f} at API prices (not charged on a subscription)")
-            st.caption("Claude via Claude Code · " + " · ".join(meta))
+            if r.steps:
+                meta.append(f"{len(r.steps)} tool calls")
+            st.caption("Claude via Claude Code · " + " · ".join(meta) + " · saved to the **📄 Reports** tab (Word / PDF / Markdown "
+                       "with a Sources table)")
             st.download_button("Download answer (Markdown)", f"# {q0}\n\n{r.answer}".encode(), "claude_research.md")
 
 # ---------------------------------------------------------------- chat
@@ -240,9 +244,9 @@ with t_agents:
 with t_reports:
     lib = reports.list_reports()
     if not lib:
-        st.info("No reports yet. Run the research team: every run is saved here automatically.")
+        st.info("No reports yet. Research-team runs and Claude answers are saved here automatically.")
     else:
-        labels = [f"{r['created']} · {r['title']}" for r in lib]
+        labels = [f"{r['created']} · {'🟠 Claude · ' if r.get('kind') == 'claude' else ''}{r['title']}" for r in lib]
         default_i = next((i for i, r in enumerate(lib) if str(r["path"]) == st.session_state.get("last_saved")), 0)
         pick = st.selectbox("Report", range(len(lib)), index=default_i, format_func=lambda i: labels[i])
         rep = reports.load(lib[pick]["path"])
