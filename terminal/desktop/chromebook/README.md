@@ -27,11 +27,11 @@ Runs the terminal on your Chromebook in its own app window with a launcher icon.
 - **Stop it completely:** right-click the icon → *Stop the terminal server* (or shut down Linux from the shelf).
 
 ## Updating to the latest version
-In the Terminal app:
-```bash
-cd ~/Word2MD && git pull
-```
-Then click the icon. If the update needs new Python packages, the launcher installs them automatically before starting.
+**Right-click the icon → Update to the latest version.** It downloads the latest version from GitHub (`main`), installs any new
+Python packages and restarts the app if it was open. A notification says what happened. Your keys and data are never touched.
+- If you set up the app before the Update option existed, run `bash install.sh` once more to add it (it only adds what's missing).
+- It refuses to update (and tells you) if app files were edited on the Chromebook, so nothing is overwritten.
+- Doing it by hand instead: in the Terminal app, `cd ~/Word2MD && git pull`, then click the icon.
 
 ## If something goes wrong
 - **Nothing opens:** run `bash ~/Word2MD/terminal/desktop/chromebook/start-terminal.sh` in the Terminal app to see the message.

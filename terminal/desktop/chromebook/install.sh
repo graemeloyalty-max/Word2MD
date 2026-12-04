@@ -59,7 +59,7 @@ ICON_DIR="$DATA_HOME/icons/hicolor/512x512/apps"
 APPS_DIR="$DATA_HOME/applications"
 mkdir -p "$ICON_DIR" "$APPS_DIR"
 cp "$HERE/icon.png" "$ICON_DIR/global-equity-terminal.png"
-chmod +x "$HERE/start-terminal.sh" "$HERE/stop-terminal.sh"
+chmod +x "$HERE/start-terminal.sh" "$HERE/stop-terminal.sh" "$HERE/update-terminal.sh"
 cat > "$APPS_DIR/global-equity-terminal.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -70,7 +70,11 @@ Icon=$ICON_DIR/global-equity-terminal.png
 Terminal=false
 Categories=Office;Finance;
 StartupWMClass=GlobalEquityTerminal
-Actions=Stop;
+Actions=Update;Stop;
+
+[Desktop Action Update]
+Name=Update to the latest version
+Exec=$HERE/update-terminal.sh
 
 [Desktop Action Stop]
 Name=Stop the terminal server

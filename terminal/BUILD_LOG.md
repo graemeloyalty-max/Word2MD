@@ -695,3 +695,17 @@ You asked "what is the emerging market condition in South Africa currently like?
   packages when requirements.txt changed (after `git pull`); waits up to 90 s; opens the app window.
 - Tested in the build sandbox with a throwaway home folder: install (full package set), start (ready in 2 s, page 200),
   second start (instant, no duplicate), stop. Not tested on a real Chromebook: please report anything odd.
+
+---
+
+## European Yahoo coverage check: results (4 Dec 2026)
+- Universe: 982 current members of 22 European indices (Wikipedia member tables; TecDAX, SBF 120 and WIG20 pages had no usable
+  table, so Poland and France beyond the CAC 40 aren't included). Rule you chose: statements only (≥3 years, ≥75% of lines).
+- **945 covered, 9 not reliably covered, 28 not currently traded** (delisted/taken private but still on stale Wikipedia lists).
+- The 9: Cancom, ProSiebenSat.1, Wüstenrot & Württembergische (DE); REVO Insurance, Unipol (IT); Gjensidige (NO); CaixaBank (ES);
+  Associated British Foods, Rosebank Industries (UK). Insurers and banks dominate the "under 75% filled" group (their statements
+  don't have revenue/EBIT-style lines); Cancom, ProSiebenSat.1, CaixaBank and Rosebank have only 1-2 years on Yahoo.
+- Lessons from the run: Wikipedia rate-limits anonymous readers (pages now cached 7 days, ~6 min back-off per refusal);
+  the first version took ~17 s/company (full profile + price) → statements-only check ~1.2 s; Yahoo's search fails on umlauts and
+  legal suffixes ("Dürr AG") → simpler name spellings; stale tables (BEL 20 historical members, old AMX/AScX lists) → a
+  "not currently traded" group instead of false gaps; 5 Austrian/German names were search failures, confirmed covered by hand.
