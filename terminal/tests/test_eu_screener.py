@@ -53,3 +53,16 @@ def test_ai_tool_without_snapshot(monkeypatch):
     monkeypatch.setattr(eu, "load", lambda: df)
     out = tools.execute("screen_eu_stocks", {"countries": ["germany"], "size": "mega"})
     assert out["shown"] == 1 and out["stocks"][0]["symbol"] == "SAP.DE"
+
+
+def test_clean_dedupes_dual_listings_and_blanks_bank_ev():
+    df = pd.DataFrame([
+        {"symbol": "AZN.ST", "company": "AstraZeneca", "sector": "Healthcare", "mcap_eur": "2.7e11", "forward_pe": 174.7, "ev_ebitda": 13.7, "ev_sales": 4.7},
+        {"symbol": "AZN.L", "company": "AstraZeneca PLC", "sector": "Healthcare", "mcap_eur": 2.7e11, "forward_pe": 17.2, "ev_ebitda": 15.2, "ev_sales": 5.2},
+        {"symbol": "HSBA.L", "company": "HSBC", "sector": "Financial Services", "mcap_eur": 2.6e11, "forward_pe": 9.2, "ev_ebitda": None, "ev_sales": -2.21},
+        {"symbol": "RO.SW", "company": "Roche (bearer share)", "sector": "Healthcare", "mcap_eur": 3.6e11, "forward_pe": 19, "ev_ebitda": 15, "ev_sales": 5.8},
+        {"symbol": "ROP.SW", "company": "Roche Holding AG", "sector": "Healthcare", "mcap_eur": 3.5e11, "forward_pe": 19, "ev_ebitda": 15, "ev_sales": 5.6}])
+    c = eu.clean(df)
+    assert list(c[c["company"].str.startswith("Astra")]["symbol"]) == ["AZN.L"]  # home listing kept, Stockholm duplicate dropped
+    assert pd.isna(c.loc[c["symbol"] == "HSBA.L", "ev_sales"]).all() and c["mcap_eur"].dtype.kind == "f"
+    assert len(c) == 4  # Roche's two share classes differ in name: both kept

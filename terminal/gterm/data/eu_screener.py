@@ -139,11 +139,40 @@ def build(progress=None, limit: int | None = None, log=print) -> pd.DataFrame:
     return df
 
 
+PRIMARY_ORDER = [".L", ".DE", ".PA", ".AS", ".SW", ".MI", ".MC", ".ST", ".CO", ".HE", ".OL", ".BR", ".VI", ".LS", ".IR", ".AT"]
+NUMERIC = ["mcap_eur", "pe", "forward_pe", "ev_ebitda", "ev_sales", "pb", "div_yield", "revenue_growth", "operating_margin",
+           "net_margin", "roe", "debt_equity", "return_1y"]
+
+
+def _name_key(name: str) -> str:
+    import re
+
+    n = re.sub(r"[^a-z0-9 ]", " ", str(name).lower())
+    n = re.sub(r"\b(plc|ag|se|sa|nv|n v|spa|ab|asa|oyj|a s|holding|holdings|group|international|the)\b", " ", n)
+    return " ".join(n.split())
+
+
+def clean(df: pd.DataFrame) -> pd.DataFrame:
+    """Numbers as numbers; EV multiples blank for banks/insurers; one line per company (dual listings: Shell in London and
+    Amsterdam, AstraZeneca in London and Stockholm) keeping the home-market listing (first in PRIMARY_ORDER)."""
+    df = df.copy()
+    for c in NUMERIC:
+        if c in df:
+            df[c] = pd.to_numeric(df[c], errors="coerce")
+    fin = df["sector"].fillna("") == "Financial Services"
+    df.loc[fin, ["ev_ebitda", "ev_sales"]] = np.nan
+    rank = {s: i for i, s in enumerate(PRIMARY_ORDER)}
+    df["_key"] = df["company"].map(_name_key)
+    df["_rank"] = df["symbol"].map(lambda s: next((rank[x] for x in rank if str(s).upper().endswith(x)), 99))
+    df = df.sort_values(["_key", "_rank"]).drop_duplicates("_key", keep="first")
+    return df.drop(columns=["_key", "_rank"]).sort_values("mcap_eur", ascending=False, na_position="last").reset_index(drop=True)
+
+
 def load() -> pd.DataFrame | None:
     p = snapshot_path()
     if not p.exists():
         return None
-    return pd.read_csv(p)
+    return clean(pd.read_csv(p))
 
 
 def screen(df: pd.DataFrame, countries=None, sectors=None, size_bands=None, max_pe=None, max_ev_ebitda=None, min_div_yield=None,

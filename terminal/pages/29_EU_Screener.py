@@ -65,7 +65,7 @@ st.caption("Rev growth = latest quarter vs a year earlier (Yahoo). Debt/Equity a
            "trading currencies differ, EV multiples recomputed at today's rate.")
 st.download_button("Download (CSV)", v.to_csv(index=False).encode(), "eu_screen.csv", "text/csv")
 
-pts = v.dropna(subset=["ev_ebitda", "roe"])
+pts = v.dropna(subset=["ev_ebitda", "roe", "mcap_eur"])  # a bubble needs a size: companies without a market cap are left out
 pts = pts[(pts["ev_ebitda"] < 60) & pts["roe"].between(-0.5, 1.0)]
 if len(pts) > 2:
     fig = px.scatter(pts, x="roe", y="ev_ebitda", color="country", size=pts["mcap_eur"].clip(lower=1e8), hover_name="company",
