@@ -12,20 +12,11 @@ settings = config.load_settings()
 
 # ---- symbol picker -------------------------------------------------------
 c1, c2, c3, c4 = st.columns([3, 1, 1, 1.4])
-symbol = c1.text_input(
-    "Symbol",
-    value=st.query_params.get("symbol", "AAPL"),
-    help="Yahoo-style symbols: AAPL, SAP.DE, ASML.AS, SHEL.L, ^GSPC, EURUSD=X, BTC-USD",
-).strip().upper()
+symbol = ui.symbol_input("Company name or symbol", "AAPL", key="quote_sym", container=c1,
+                         help="A ticker (AAPL, SAP.DE, SHEL.L, ^GSPC, EURUSD=X, BTC-USD) or a company name (apple, shell, naspers).")
 period = c2.selectbox("Period", PERIODS, index=PERIODS.index("1y"))
 interval = c3.selectbox("Interval", INTERVALS)
 view_ccy = c4.radio("Show in", ["Native", settings["base_currency"]], horizontal=True)
-
-with st.expander("Search for a symbol"):
-    q = st.text_input("Company or ticker name", key="search")
-    if q:
-        results = registry.search(q)
-        st.dataframe(results or [{"result": "no matches"}], use_container_width=True, hide_index=True)
 
 if not symbol:
     st.stop()

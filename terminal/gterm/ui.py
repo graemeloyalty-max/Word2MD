@@ -98,3 +98,27 @@ def sidebar_status():
                 st.rerun()
         elif not auth.enabled():
             st.caption("🔓 Login is off. Create an admin on the Access page to turn it on.")
+
+
+def symbol_input(label: str = "Company name or ticker", default: str = "", key: str = "sym", container=None, help: str | None = None,
+                 from_query: bool = True) -> str:
+    """One box for a ticker OR a company name. A ticker is returned as is; a name shows matching companies to choose from
+    (main listing first). Returns the chosen ticker in capitals, or "" while nothing is chosen."""
+    from . import symbols
+
+    box = container or st
+    start = st.query_params.get("symbol", default) if from_query else default
+    raw = box.text_input(label, start, key=f"{key}_text",
+                         help=help or "Type a ticker (KO, SAP.DE, NPN.JO) or part of a company name (coca cola, shoprite, novo nordisk).")
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    if symbols.looks_like_ticker(raw):
+        return raw.upper()
+    matches = symbols.search(raw)
+    if not matches:
+        box.warning(f"No company found for '{raw}'. Try another spelling, or type the ticker.")
+        return ""
+    labels = [symbols.label(m) for m in matches]
+    pick = box.selectbox(f"Matches for '{raw}'", range(len(matches)), format_func=lambda i: labels[i], key=f"{key}_pick_{raw.lower()}")
+    return matches[pick]["symbol"]

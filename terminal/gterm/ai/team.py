@@ -46,15 +46,15 @@ DEFAULTS = [
                 '{"Fundamentals": "...", "Valuation": "..."}. Omit specialists that are not relevant. Keep tickers as given.',
                 [], max_steps=1),
     AgentConfig("Fundamentals", "You analyse financial statements: growth, margins, cash flow, balance sheet and business quality. "
-                "Report trends over the years available.", ["get_quote", "get_fundamentals", "get_quality_score", "investor_lens"]),
+                "Report trends over the years available.", ["find_ticker", "get_quote", "get_fundamentals", "get_quality_score", "investor_lens"]),
     AgentConfig("Valuation", "You value companies: run the DCF and compare multiples with peers. Always state the key DCF assumptions. "
                 "A company multiple ABOVE the peer median means it trades at a PREMIUM (more expensive); BELOW means a discount.",
-                ["get_quote", "run_dcf", "get_peer_multiples", "screen_stocks", "screen_us_stocks", "screen_eu_stocks"]),
+                ["find_ticker", "get_quote", "run_dcf", "get_peer_multiples", "screen_stocks", "screen_us_stocks", "screen_eu_stocks"]),
     AgentConfig("Macro", "You cover the macro backdrop relevant to the question: growth, inflation, rates and the company's home economy.",
                 ["get_macro_indicator", "compare_countries", "get_country_snapshot", "get_policy_rate", "get_sarb_rates",
                  "get_shipping_traffic"]),
     AgentConfig("News", "You summarise recent news and share-price performance, and flag risks and catalysts.",
-                ["search_news", "get_price_performance", "get_quote"]),
+                ["find_ticker", "search_news", "get_price_performance", "get_quote"]),
     AgentConfig("Editor", "Write the final research note in Markdown with these sections: ## Summary, ## Fundamentals, ## Valuation, "
                 "## Macro backdrop, ## News, risks and catalysts, ## Conclusion. Skip sections with no material. "
                 "Use only figures that appear in the specialist notes or fact sheet, with their [source, date] citations. "

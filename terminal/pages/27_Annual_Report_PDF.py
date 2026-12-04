@@ -25,7 +25,8 @@ if not pdfs:
     st.stop()
 default = pdfs.index(st.session_state["ar_file"]) if st.session_state.get("ar_file") in pdfs else 0
 fname = c1.selectbox("PDF in your files", pdfs, index=default)
-symbol = c1.text_input("Attach the figures to ticker (Yahoo style, e.g. MBL.JO, DANGCEM.LG, SCOM.NR)", key="ar_symbol").strip().upper()
+symbol = ui.symbol_input("Attach the figures to (company name or ticker, e.g. MBL.JO, DANGCEM.LG)", "", key="ar_symbol", container=c1,
+                         from_query=False)
 
 
 @st.cache_data(show_spinner="Reading the PDF text…")

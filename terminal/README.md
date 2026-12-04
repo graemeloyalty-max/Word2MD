@@ -482,3 +482,10 @@ pass/fail, and why it matters (`gterm/analysis/lenses.py`).
 - **Value:** owner earnings (net income + D&A − capex, 3-year average) grown at the company's growth (capped, default 10%) for
   10 years then 2.5%, discounted at the bond yield + a premium (default 3%), with a margin of safety (default 25%). All editable.
 - **AI tool:** `investor_lens(symbol)` (chat, Fundamentals agent, Claude via MCP). Research, not investment advice.
+
+## Company names instead of tickers
+Every single-company box (Quotes, Equity Research, Investor Lens, Ownership, News, Volatility, Watchlists, Annual Report PDF) accepts
+a ticker **or a company name**. A name ("shoprite", "novo nordisk", "nestle") shows matches to pick from, main listing first:
+the terminal's own European list (home listings such as NOVO-B.CO, SAP.DE) comes before Yahoo's results, and US over-the-counter
+copies, Frankfurt/Munich quotes and futures come last or are dropped (`gterm/symbols.py`). The AI has the same lookup:
+`find_ticker(name)`.

@@ -39,7 +39,7 @@ t_one, t_many = st.tabs(["🏢 One company", "🔗 Common ownership"])
 
 with t_one:
     c1, c2 = st.columns([2, 1])
-    sym = c1.text_input("Ticker", st.query_params.get("symbol", "AAPL")).strip().upper()
+    sym = ui.symbol_input("Company name or ticker", "AAPL", key="own_sym", container=c1)
     months = c2.selectbox("Insider window", [3, 6, 12, 24], index=2, format_func=lambda m: f"last {m} months")
     try:
         o = registry.ownership(sym)

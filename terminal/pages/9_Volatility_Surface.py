@@ -11,8 +11,8 @@ from gterm.data.base import DataSourceError
 ui.page_setup("Volatility Surface", "🌋")
 
 c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
-sym = c1.text_input("Underlying", st.query_params.get("symbol", "SPY"),
-                    help="US-listed stocks/ETFs via Yahoo (e.g. SPY, AAPL, NVDA). BTC or ETH via Deribit.").strip().upper()
+sym = ui.symbol_input("Underlying (name or ticker)", "SPY", key="vol_sym", container=c1,
+                     help="US-listed stocks/ETFs via Yahoo (e.g. SPY, AAPL, nvidia). BTC or ETH via Deribit.")
 crypto = sym in ("BTC", "ETH")
 live_rf = registry.risk_free_usd_short()
 r = c2.number_input("Risk-free rate (%)", 0.0, 20.0, round((live_rf[0] if live_rf else 0.042) * 100, 2), 0.05) / 100
