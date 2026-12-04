@@ -49,7 +49,7 @@ DEFAULTS = [
                 "Report trends over the years available.", ["get_quote", "get_fundamentals", "get_quality_score"]),
     AgentConfig("Valuation", "You value companies: run the DCF and compare multiples with peers. Always state the key DCF assumptions. "
                 "A company multiple ABOVE the peer median means it trades at a PREMIUM (more expensive); BELOW means a discount.",
-                ["get_quote", "run_dcf", "get_peer_multiples", "screen_stocks", "screen_us_stocks"]),
+                ["get_quote", "run_dcf", "get_peer_multiples", "screen_stocks", "screen_us_stocks", "screen_eu_stocks"]),
     AgentConfig("Macro", "You cover the macro backdrop relevant to the question: growth, inflation, rates and the company's home economy.",
                 ["get_macro_indicator", "compare_countries", "get_country_snapshot", "get_policy_rate", "get_sarb_rates",
                  "get_shipping_traffic"]),

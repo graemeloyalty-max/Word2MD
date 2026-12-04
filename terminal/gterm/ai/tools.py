@@ -375,6 +375,38 @@ def screen_us_stocks(min_revenue_m: float = 50, max_revenue_m: float | None = 25
             "source": "SEC EDGAR XBRL frames (fundamentals); Yahoo (prices)", "as_of": _now()}
 
 
+def screen_eu_stocks(countries: list | None = None, sector: str | None = None, size: str | None = None, max_pe: float | None = None,
+                     max_ev_ebitda: float | None = None, min_dividend_yield: float | None = None, min_roe: float | None = None,
+                     min_revenue_growth: float | None = None, sort_by: str = "market_cap", top: int = 15) -> dict:
+    """Screen ~950 European index members (UK, DE, FR, IT, NL, CH, ES, Nordics, Benelux, AT, PT, IE) from the saved snapshot."""
+    from ..data import eu_screener as eu
+
+    df = eu.load()
+    if df is None or df.empty:
+        return {"error": "The European screener snapshot hasn't been built yet: open the European Screener page and press "
+                         "'Build / refresh snapshot' (or run: python -m gterm.data.eu_screener --build)."}
+    cs = [resolve(c, sorted(df["country"].dropna().unique()), COUNTRY_SYNONYMS, "country") for c in (countries or [])]
+    sec = [resolve(sector, sorted(df["sector"].dropna().unique()), {}, "sector")] if sector else None
+    band = None
+    if size:
+        band = [resolve(size, list(eu.SIZE_BANDS), {"small": "Small (€300m–2bn)", "mid": "Mid (€2–10bn)", "large": "Large (€10–100bn)",
+                                                    "mega": "Mega (> €100bn)", "micro": "Micro (< €300m)",
+                                                    "small cap": "Small (€300m–2bn)", "mid cap": "Mid (€2–10bn)",
+                                                    "large cap": "Large (€10–100bn)"}, "size band")]
+    v = eu.screen(df, cs or None, sec, band, max_pe, max_ev_ebitda, min_dividend_yield, min_roe, min_revenue_growth)
+    keys = {"market_cap": ("mcap_eur", False), "pe": ("pe", True), "ev_ebitda": ("ev_ebitda", True), "dividend_yield": ("div_yield", False),
+            "roe": ("roe", False), "revenue_growth": ("revenue_growth", False), "return_1y": ("return_1y", False)}
+    col, asc = keys.get(sort_by, keys["market_cap"])
+    total = len(v)
+    v = v.sort_values(col, ascending=asc, na_position="last").head(int(top))
+    keep = ["symbol", "company", "country", "sector", "mcap_eur", "pe", "ev_ebitda", "pb", "div_yield", "revenue_growth", "operating_margin",
+            "roe", "return_1y"]
+    rows = [{k: (_r(val) if isinstance(val, float) else val) for k, val in r.items()} for r in v[keep].to_dict("records")]
+    return {"companies_passing": total, "shown": len(rows), "sorted_by": sort_by, "stocks": rows,
+            "units": "mcap_eur in euros; yields, growth, margins, ROE and returns as fractions",
+            "source": "Yahoo (yfinance) key statistics, EV multiples currency-corrected", "as_of": str(df["as_of"].max())}
+
+
 def _schema(props: dict, required: list) -> dict:
     return {"type": "object", "properties": props, "required": required}
 
@@ -420,6 +452,14 @@ TOOLS = {
                                   "positive_fcf": {"type": "boolean"},
                                   "sort_by": {"type": "string", "enum": ["revenue_growth", "operating_margin", "fcf_margin", "roe", "revenue"]},
                                   "top": {"type": "integer"}, "with_prices": {"type": "boolean"}}, [])),
+    "screen_eu_stocks": (screen_eu_stocks, "Screen ~950 European listed companies (UK, Germany, France, Italy, Netherlands, Switzerland, Spain, Nordics, Benelux, Austria, Portugal, Ireland) by country, sector, size band, max P/E, max EV/EBITDA, min dividend yield / ROE / revenue growth (fractions, e.g. 0.03); sorted by market cap, P/E, EV/EBITDA, dividend yield, ROE, growth or 1y return.",
+                         _schema({"countries": {"type": "array", "items": {"type": "string"}},
+                                  "sector": {"type": "string", "enum": ["Technology", "Communication Services", "Consumer Cyclical", "Consumer Defensive", "Healthcare", "Financial Services", "Industrials", "Energy", "Basic Materials", "Utilities", "Real Estate"]},
+                                  "size": {"type": "string", "enum": ["Micro (< €300m)", "Small (€300m–2bn)", "Mid (€2–10bn)", "Large (€10–100bn)", "Mega (> €100bn)"]},
+                                  "max_pe": {"type": "number"}, "max_ev_ebitda": {"type": "number"},
+                                  "min_dividend_yield": {"type": "number"}, "min_roe": {"type": "number"}, "min_revenue_growth": {"type": "number"},
+                                  "sort_by": {"type": "string", "enum": ["market_cap", "pe", "ev_ebitda", "dividend_yield", "roe", "revenue_growth", "return_1y"]},
+                                  "top": {"type": "integer"}}, [])),
     "get_custom_series": (get_custom_series, "Latest values of one of the user's own data sources (named on the Data & Export page).",
                           _schema({"name": {"type": "string"}, "last": {"type": "integer"}}, ["name"])),
     "search_news": (search_news, "Recent news headlines for a company, country or topic.",
