@@ -682,3 +682,16 @@ You asked "what is the emerging market condition in South Africa currently like?
     then company-only columns after the group pair caused false flags → the confirmed pair ignores what follows.
   - final live run: 50 of 50 found, balance sheet balanced both years.
 - Tests: 236 passing (9 new, incl. a generated PDF and the registry path for a ticker with no other statements).
+
+---
+
+## Chromebook desktop app (4 Dec 2026)
+- Option chosen: launcher + app window (a native bundle of Streamlit is fragile/large; in-browser Python can't run the data
+  libraries). ChromeOS's own Chrome can't be opened in app-window mode from Linux, so the launcher uses Linux Chromium
+  (`chromium --app=…`, own window and shelf icon) and falls back to a Chrome tab without it.
+- `install.sh`: checks Python ≥3.11, installs python3-venv/git/curl/chromium if missing, private venv in
+  ~/.local/share/global-equity-terminal, desktop entry + icon (appears under Linux apps), records a requirements hash.
+- `start-terminal.sh`: health-checks `/_stcore/health`; starts Streamlit bound to 127.0.0.1 only if not running; reinstalls
+  packages when requirements.txt changed (after `git pull`); waits up to 90 s; opens the app window.
+- Tested in the build sandbox with a throwaway home folder: install (full package set), start (ready in 2 s, page 200),
+  second start (instant, no duplicate), stop. Not tested on a real Chromebook: please report anything odd.

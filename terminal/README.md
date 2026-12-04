@@ -431,3 +431,17 @@ For companies with no free data feed (JSE small caps, Nigeria, Kenya…):
    Research with the same 10% agreement safeguard as the European filings, or used alone where no other statements exist.
 Tested on a 11-page sample report (group + company columns, R'000, brackets): Gemini extracted 50 values, 50 found in the PDF,
 balance sheet balanced. Text PDFs only (no OCR for scanned reports).
+
+## Coverage Check, in plain English (page 28)
+Which companies Yahoo does **not** reliably cover with financial statements, measured company by company:
+- **Universe:** members of 25 European indices (DAX, MDAX, SDAX, TecDAX, CAC 40, FTSE 100/250, AEX/AMX/AScX, SMI/SMI MID, BEL 20,
+  IBEX 35, FTSE MIB, FTSE Italia Mid Cap, OMX Stockholm/Helsinki/Copenhagen, OBX, PSI, ATX, ISEQ 20, WIG20) from Wikipedia.
+- **Rule (your choice: statements only):** covered = ≥3 years of statements with ≥75% of standard lines filled.
+- Paced requests with back-off; results saved after every company, so a run resumes where it stopped.
+- Results: `coverage/europe_index_yahoo_coverage.csv` (all) and `…_NOT_COVERED.csv` (the list). A second tab checks any tickers you paste.
+- Re-run any time: `cd terminal && python -m gterm.coverage --europe`.
+
+## Desktop app on a Chromebook
+`desktop/chromebook/`: `install.sh` (one-time: Python environment, packages, launcher icon, optional Chromium for an app window),
+`start-terminal.sh` (starts the server on 127.0.0.1 if needed, installs new packages after a `git pull`, opens an app window),
+`stop-terminal.sh`. Step-by-step guide: `desktop/chromebook/README.md`.

@@ -1,0 +1,82 @@
+country,index,company,listed_ticker,isin,yahoo_symbol,years,filled,reason
+Austria,ATX,Austrian Post,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Austria,ATX,Do & Co,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Austria,ATX,EVN Group,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Austria,ATX,Erste Bank,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Austria,ATX,Immofinanz,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Austria,ATX,Raiffeisen International,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Austria,ATX,Schoeller-Bleckmann Oilfield Equipment,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Belgium,BEL 20,Ablynx,ABLX,,ABLX.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Almanij,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,BarcoNet,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Belgium,BEL 20,Befimmo-Sicafi,BEFB,,BEFB.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,CBR,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,CMB,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,CNP,NAT,,NAT.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Cobepa,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Cockerill-Sambre,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Cofinimmo,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Cumerio,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Belgium,BEL 20,Delhaize Group,AD,,AD.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Delta Lloyd,DL,,DL.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Dexia,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Electrabel,ELE,,ELE.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Engie,ENGI,,ENGI.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,GIB Group,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Galapagos,GLPG,,GLPG.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Generale Bank,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,IBA,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Omega Pharma,OME,,OME.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Petrofina,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Real Software,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Recticel,REC,,REC.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Royale Belge,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Société Générale de Belgique,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Suez Environnement,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Belgium,BEL 20,Telindus,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,ThromboGenics,THR,,THR.BR,0,0.0,no statements on Yahoo
+Belgium,BEL 20,Tractebel,No longer listed,,NO-LONGER-LISTED.BR,0,0.0,no statements on Yahoo
+Germany,DAX,Airbus,AIR.PA,,AIR-PA.DE,0,0.0,no statements on Yahoo
+Germany,MDAX,Encavis,ECV,,ECV.DE,0,0.0,no statements on Yahoo
+Germany,MDAX,Süss Microtec SE,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,Atoss Software AG,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,Cancom SE,,,COK.DE,1,0.736,fewer than 3 years
+Germany,SDAX,Drägerwerk AG & Co. KGaA,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,Dürr AG,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,Eckert & Ziegler Strahlen- und Medizintechnik AG,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,Jost Werke AG,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,Klöckner & Co SE,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,MLP,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,PBB AG,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,ProSiebenSat.1 Media SE,,,PSM.DE,1,0.729,fewer than 3 years
+Germany,SDAX,Südzucker AG,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,Verve Group SE,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Germany,SDAX,Wüstenrot & Württembergische AG,,,,0,0.0,"no Yahoo ticker found on this exchange (not listed on Yahoo, or a name mismatch: check)"
+Ireland,ISEQ 20,Ryanair Holdings,Euronext Dublin: RY4C,,RY4C.IR,0,0.0,no statements on Yahoo
+Italy,FTSE Italia Mid Cap,REVO Insurance,REVO,IT0005513202,REVO.MI,4,0.732,under 75% of lines filled
+Italy,FTSE MIB,Unipol,UNI.MI,IT0004810054,UNI.MI,4,0.736,under 75% of lines filled
+Netherlands,AMX,Boskalis,BOKA,,BOKA.AS,0,0.0,no statements on Yahoo
+Netherlands,AMX,Galapagos,GLPG,,GLPG.AS,0,0.0,no statements on Yahoo
+Netherlands,AMX,GrandVision,GVNV,,GVNV.AS,0,0.0,no statements on Yahoo
+Netherlands,AMX,Intertrust,INTER,,INTER.AS,0,0.0,no statements on Yahoo
+Netherlands,AMX,JDE Peet's,JDEP,,JDEP.AS,0,0.0,no statements on Yahoo
+Netherlands,AMX,WDP,WDP,,WDP.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Accell Group,ACCEL,,ACCEL.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Beter Bed,BBED,,BBED.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Binckbank,BINCK,,BINCK.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Hunter Douglas,HDG,,HDG.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,ICT Group,ICT,,ICT.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Kas Bank,KA,,KA.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Kiadis,KDS,,KDS.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Lucas Bols,BOLS,,BOLS.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Ordina,ORDI,,ORDI.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Vastned,VASTN,,VASTN.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,VolkerWessels,KVW,,KVW.AS,0,0.0,no statements on Yahoo
+Netherlands,AScX,Wessanen,WES,,WES.AS,0,0.0,no statements on Yahoo
+Norway,OBX,Gjensidige Forsikring,OSE: GJF,,GJF.OL,4,0.709,under 75% of lines filled
+Norway,OBX,Golden Ocean Group,OSE: GOGL,,GOGL.OL,0,0.0,no statements on Yahoo
+Portugal,PSI,Sonae Capital,SONC,,SONC.LS,0,0.0,no statements on Yahoo
+Spain,IBEX 35,CaixaBank,CABK.MC,,CABK.MC,2,0.937,fewer than 3 years
+Switzerland,SMI MID,Lindt & Sprüngli,LISN / LISP,,LISN-/-LISP.SW,0,0.0,no statements on Yahoo
+Switzerland,SMI MID,Schindler,SCHN / SCHP,,SCHN-/-SCHP.SW,0,0.0,no statements on Yahoo
+United Kingdom,FTSE 250,Rosebank Industries,ROSE,,ROSE.L,1,1.0,fewer than 3 years
