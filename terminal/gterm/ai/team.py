@@ -46,7 +46,7 @@ DEFAULTS = [
                 '{"Fundamentals": "...", "Valuation": "..."}. Omit specialists that are not relevant. Keep tickers as given.',
                 [], max_steps=1),
     AgentConfig("Fundamentals", "You analyse financial statements: growth, margins, cash flow, balance sheet and business quality. "
-                "Report trends over the years available.", ["get_quote", "get_fundamentals", "get_quality_score"]),
+                "Report trends over the years available.", ["get_quote", "get_fundamentals", "get_quality_score", "investor_lens"]),
     AgentConfig("Valuation", "You value companies: run the DCF and compare multiples with peers. Always state the key DCF assumptions. "
                 "A company multiple ABOVE the peer median means it trades at a PREMIUM (more expensive); BELOW means a discount.",
                 ["get_quote", "run_dcf", "get_peer_multiples", "screen_stocks", "screen_us_stocks", "screen_eu_stocks"]),

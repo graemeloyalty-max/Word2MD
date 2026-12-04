@@ -15,6 +15,9 @@ c1, c2 = st.columns([3, 1])
 if df is None or df.empty:
     c1.info("No snapshot yet. Build it once (about 15–20 minutes; it resumes if interrupted), or from a terminal: "
             "`cd terminal && python -m gterm.data.eu_screener --build`.")
+elif eu.source_of_snapshot() == "shipped":
+    c1.warning(f"Using the **starting snapshot that came with the app** ({len(df)} companies, data as of {df['as_of'].max()}). "
+               "Press **Build / refresh snapshot** for today's figures (about 15–20 minutes, once; then refresh whenever you like).")
 else:
     c1.caption(f"Snapshot: **{len(df)} companies**, data as of {df['as_of'].max()}. Rebuild to refresh (companies are cached for 24 h).")
 if c2.button("Build / refresh snapshot", type="primary" if df is None else "secondary"):
@@ -65,7 +68,7 @@ st.caption("Rev growth = latest quarter vs a year earlier (Yahoo). Debt/Equity a
            "trading currencies differ, EV multiples recomputed at today's rate.")
 st.download_button("Download (CSV)", v.to_csv(index=False).encode(), "eu_screen.csv", "text/csv")
 
-pts = v.dropna(subset=["ev_ebitda", "roe"])
+pts = v.dropna(subset=["ev_ebitda", "roe", "mcap_eur"])  # a bubble needs a size: companies without a market cap are left out
 pts = pts[(pts["ev_ebitda"] < 60) & pts["roe"].between(-0.5, 1.0)]
 if len(pts) > 2:
     fig = px.scatter(pts, x="roe", y="ev_ebitda", color="country", size=pts["mcap_eur"].clip(lower=1e8), hover_name="company",

@@ -469,3 +469,16 @@ forward P/E, EV/EBITDA, EV/Sales, P/B, dividend yield, revenue growth (latest qu
   cached 24 h) and saves data/eu_screener.csv, so the page then opens instantly. Or: `python -m gterm.data.eu_screener --build`.
 - Filters: country, sector, size band, max P/E, max EV/EBITDA, min dividend yield, ROE, revenue growth, operating margin; rank;
   quality-vs-price chart; CSV download. **AI tool:** `screen_eu_stocks` (chat, research team's Valuation agent, and Claude via MCP).
+
+## Investor Lens: Lynch & Buffett, in plain English (page 30)
+Any company through the tests Peter Lynch and Warren Buffett published, each shown as the company's number next to the threshold,
+pass/fail, and why it matters (`gterm/analysis/lenses.py`).
+- **Lynch:** category first (slow grower <5% earnings growth, stalwart 5-12%, fast grower 15%+, cyclical, turnaround, asset play),
+  then PEG (≤1), dividend-adjusted (growth + yield) ÷ P/E (≥1.5), debt/equity (≤0.5), net cash vs price, steady growth, plus a
+  category-specific test (e.g. stalwart P/E ≤20, slow grower dividend ≥3%).
+- **Buffett:** ROE ≥15% on average and most years, without heavy debt; operating margin ≥15% and stable (moat); cash conversion;
+  debt repayable from ≤4 years of earnings; interest cover ≥8x; owner-earnings yield vs the 10-year government yield; the "$1 test"
+  (share-price gain per unit of earnings retained per share).
+- **Value:** owner earnings (net income + D&A − capex, 3-year average) grown at the company's growth (capped, default 10%) for
+  10 years then 2.5%, discounted at the bond yield + a premium (default 3%), with a margin of safety (default 25%). All editable.
+- **AI tool:** `investor_lens(symbol)` (chat, Fundamentals agent, Claude via MCP). Research, not investment advice.
