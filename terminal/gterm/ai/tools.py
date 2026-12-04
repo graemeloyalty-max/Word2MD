@@ -407,6 +407,26 @@ def screen_eu_stocks(countries: list | None = None, sector: str | None = None, s
             "source": "Yahoo (yfinance) key statistics, EV multiples currency-corrected", "as_of": str(df["as_of"].max())}
 
 
+def investor_lens(symbol: str) -> dict:
+    """Lynch and Buffett tests for one company: Lynch category, PEG, dividend-adjusted PEG, debt, ROE consistency, margins,
+    owner earnings, debt repayment, interest cover, $1 test, owner-earnings yield vs bond yield, owner-earnings value."""
+    from ..analysis import lenses
+
+    res, f, ctx = lenses.for_symbol(symbol)
+    pack = lambda cs: [{"test": c.name, "value": c.value, "threshold": c.threshold,  # noqa: E731
+                        "passed": c.passed} for c in cs]
+    iv = res.intrinsic
+    return {"symbol": symbol, "name": f.name, "currency": ctx["currency"],
+            "lynch_category": res.lynch_category, "lynch_category_reason": res.lynch_category_reason,
+            "lynch_score": "{}/{}".format(*res.score("lynch")), "lynch_tests": pack(res.lynch),
+            "buffett_score": "{}/{}".format(*res.score("buffett")), "buffett_tests": pack(res.buffett),
+            "owner_earnings_value_per_share": _r(iv["value_per_share"], 2), "buy_below_with_margin_of_safety": _r(iv["buy_below"], 2),
+            "price_in_statement_currency": _r(iv["price"], 2), "assumptions": {"growth_used": _r(iv["growth_used"]),
+                                                                               "discount_rate": _r(iv["discount_rate"]),
+                                                                               "margin_of_safety": iv["margin_of_safety"]},
+            "notes": res.notes, "source": f"{ctx['statements_source']}; bond yield: {ctx['bond_source']}", "as_of": _now()}
+
+
 def _schema(props: dict, required: list) -> dict:
     return {"type": "object", "properties": props, "required": required}
 
@@ -460,6 +480,8 @@ TOOLS = {
                                   "min_dividend_yield": {"type": "number"}, "min_roe": {"type": "number"}, "min_revenue_growth": {"type": "number"},
                                   "sort_by": {"type": "string", "enum": ["market_cap", "pe", "ev_ebitda", "dividend_yield", "roe", "revenue_growth", "return_1y"]},
                                   "top": {"type": "integer"}}, [])),
+    "investor_lens": (investor_lens, "Evaluate a company through Peter Lynch's and Warren Buffett's published tests: Lynch category (slow grower, stalwart, fast grower, cyclical, turnaround, asset play), PEG and dividend-adjusted PEG, debt, ROE consistency, margins, owner earnings, $1 retained-earnings test, owner-earnings yield vs bond yield, and an owner-earnings intrinsic value with margin of safety.",
+                      _schema({"symbol": SYM}, ["symbol"])),
     "get_custom_series": (get_custom_series, "Latest values of one of the user's own data sources (named on the Data & Export page).",
                           _schema({"name": {"type": "string"}, "last": {"type": "integer"}}, ["name"])),
     "search_news": (search_news, "Recent news headlines for a company, country or topic.",

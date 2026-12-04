@@ -742,3 +742,13 @@ You asked "what is the emerging market condition in South Africa currently like?
   and its result, so a saved Claude report has the same Sources table as a research-team report. Plain JSON output still works.
 - Saved automatically from the Claude tab and from `ask_claude` (MCP); listed in Reports with a 🟠 Claude marker; Word/PDF/Markdown
   export unchanged. Tests: 247 passing (stream parsing, tool steps, report save + Word/PDF export).
+
+---
+
+## Investor Lens: Lynch & Buffett (4 Dec 2026)
+- `gterm/analysis/lenses.py`, page 30, AI tool `investor_lens`. Live checks: Coca-Cola stalwart (Lynch 1/6: P/E 31, PEG 2.7;
+  Buffett 7/10: ROE 41%, stable 29% margins; fails debt and cash conversion), Petrobras turnaround (P/E 4.9; owner-earnings yield
+  beats the Brazilian 10-year yield), Apple stalwart.
+- Bug caught in the first run: the $1 test counted buybacks as payouts and mixed a 5-year price window with 4 years of earnings
+  (Apple showed $109.80 per $1). Now per share, retained = net income − dividends, same window for price and earnings ($7.71).
+- Tests: 255 passing (categories, PEG and Buffett numbers, owner-earnings value, $1 test, end-to-end).
