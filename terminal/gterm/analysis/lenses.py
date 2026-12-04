@@ -32,8 +32,15 @@ import numpy as np
 import pandas as pd
 
 from ..core.statements import latest, series
+from . import sanity
 
 CYCLICAL_SECTORS = {"Basic Materials", "Energy", "Industrials", "Consumer Cyclical", "Real Estate"}
+# Lynch's cyclicals are defined by the industry (autos, airlines, steel, chemicals…), whatever the recent earnings did
+CYCLICAL_INDUSTRIES = {"Auto Manufacturers", "Auto Parts", "Airlines", "Steel", "Aluminum", "Chemicals", "Specialty Chemicals",
+                       "Copper", "Other Industrial Metals & Mining", "Oil & Gas Integrated", "Oil & Gas E&P", "Oil & Gas Refining & Marketing",
+                       "Oil & Gas Equipment & Services", "Paper & Paper Products", "Building Materials", "Farm & Heavy Construction Machinery",
+                       "Marine Shipping", "Semiconductor Equipment & Materials", "Coking Coal", "Thermal Coal", "Lumber & Wood Production",
+                       "Residential Construction", "Recreational Vehicles", "Trucking"}
 
 
 @dataclass
@@ -54,6 +61,7 @@ class LensResult:
     buffett: list = field(default_factory=list)
     intrinsic: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)
+    data_flags: list = field(default_factory=list)  # outliers that usually mean a data error (sanity.outlier_flags)
 
     def score(self, which: str) -> tuple[int, int]:
         checks = self.lynch if which == "lynch" else self.buffett
@@ -75,13 +83,19 @@ def _fmt(x, kind="pct"):
     return {"pct": f"{x:.1%}", "x": f"{x:.2f}", "x1": f"{x:.1f}x", "yrs": f"{x:.1f} years"}[kind]
 
 
-def metrics(stmts: dict, price_fin: float, shares: float, sector: str = "") -> dict:
-    """Everything both lenses need, in the statements' currency (price_fin = share price converted to that currency)."""
+def metrics(stmts: dict, price_fin: float, shares: float, sector: str = "", industry: str = "", symbol: str = "",
+            dividend_yield: float = float("nan"), ttm_net_income: float = float("nan")) -> dict:
+    """Everything both lenses need, in the statements' currency (price_fin = share price converted to that currency).
+    dividend_yield: per-share yield from the data provider, preferred over cash dividends ÷ market cap (which also counts
+    dividends paid to minority holders of subsidiaries and hybrid-bond coupons)."""
     inc, bal, cf = stmts["income"], stmts["balance"], stmts["cashflow"]
     ni, rev = series(inc, "net_income"), series(inc, "revenue")
     eq, debt, cash = series(bal, "total_equity"), latest(bal, "total_debt", 0.0), latest(bal, "cash", 0.0)
     debt = 0.0 if debt != debt else debt
     cash = 0.0 if cash != cash else cash
+    assets = latest(bal, "total_assets")
+    basis = sanity.debt_basis(sector, industry, symbol, debt / assets if assets and assets == assets and assets > 0 else None)
+    r_debt, r_cash, debt_note = sanity.debt_for_ratios(basis, symbol, debt, cash)  # None = debt tests don't apply
     dep, capex = series(inc, "depreciation"), series(cf, "capex")
     eps = series(inc, "diluted_eps")
     mcap = price_fin * shares if price_fin and shares else float("nan")
@@ -93,7 +107,10 @@ def metrics(stmts: dict, price_fin: float, shares: float, sector: str = "") -> d
     ni_last = float(ni.iloc[-1]) if len(ni) else float("nan")
     pe = mcap / ni_last if ni_last and ni_last > 0 else float("nan")
     divs = abs(latest(cf, "dividends_paid", 0.0)) if latest(cf, "dividends_paid", 0.0) == latest(cf, "dividends_paid", 0.0) else 0.0
-    div_yield = divs / mcap if mcap and mcap > 0 else float("nan")
+    if dividend_yield == dividend_yield and dividend_yield is not None:
+        div_yield, div_basis = float(dividend_yield), "dividend per share ÷ price"
+    else:
+        div_yield, div_basis = (divs / mcap if mcap and mcap > 0 else float("nan")), "cash dividends paid ÷ market cap"
 
     roe = (ni / eq.reindex(ni.index)).dropna() if len(eq) else pd.Series(dtype=float)
     roe = roe[np.isfinite(roe)]
@@ -102,15 +119,27 @@ def metrics(stmts: dict, price_fin: float, shares: float, sector: str = "") -> d
     owner = (ni + dep.reindex(ni.index).fillna(0) + capex.reindex(ni.index).fillna(0)).dropna()  # capex is negative
     ocf = series(cf, "operating_cash_flow")
     ebit, interest = latest(inc, "operating_income"), latest(inc, "interest_expense")
+    financial = basis == "financial"
+    pb = mcap / float(eq.iloc[-1]) if len(eq) and eq.iloc[-1] > 0 and mcap == mcap else float("nan")
+    # direction of earnings and margins (cyclicals: a low P/E on falling earnings is a warning, not a bargain)
+    ni_change = float(ni.iloc[-1] / ni.iloc[-2] - 1) if len(ni) >= 2 and ni.iloc[-2] > 0 else float("nan")
+    peak = float(ni.tail(6).max()) if len(ni) else float("nan")
+    ni_vs_peak = ni_last / peak if peak and peak > 0 and ni_last == ni_last else float("nan")
+    om = op_margin.dropna()
+    margin_change = float(om.iloc[-1] - om.iloc[-4:-1].mean()) if len(om) >= 3 else float("nan")
     return {
         "market_cap": mcap, "net_income": ni_last, "revenue_growth": _cagr(rev.tail(6)), "earnings_growth": growth,
         "earnings_growth_basis": "EPS" if g_src is eps else "net income", "years": len(ni),
         "earnings_volatility": float(yoy.std()) if len(yoy) >= 2 else float("nan"),
         "loss_years": int((ni < 0).sum()), "latest_is_profit": bool(ni_last > 0) if ni_last == ni_last else False,
-        "pe": pe, "div_yield": div_yield,
-        "debt_equity": debt / float(eq.iloc[-1]) if len(eq) and eq.iloc[-1] > 0 else float("nan"),
-        "net_cash_per_share": (cash - debt) / shares if shares else float("nan"), "price": price_fin,
-        "pb": mcap / float(eq.iloc[-1]) if len(eq) and eq.iloc[-1] > 0 and mcap == mcap else float("nan"),
+        "pe": pe, "div_yield": div_yield, "div_yield_basis": div_basis,
+        "pe_ttm": mcap / ttm_net_income if ttm_net_income == ttm_net_income and ttm_net_income and ttm_net_income > 0 else float("nan"),
+        "ttm_net_income": ttm_net_income,
+        "debt_basis": basis, "debt_note": debt_note,
+        "debt_equity": r_debt / float(eq.iloc[-1]) if r_debt is not None and len(eq) and eq.iloc[-1] > 0 else float("nan"),
+        "net_cash_per_share": (r_cash - r_debt) / shares if r_debt is not None and shares else float("nan"), "price": price_fin,
+        "pb": pb, "ni_change": ni_change, "ni_vs_peak": ni_vs_peak, "margin_change": margin_change,
+        "op_margin_last": float(om.iloc[-1]) if len(om) else float("nan"),
         "roe_series": roe, "roe_avg": float(roe.mean()) if len(roe) else float("nan"),
         "roe_years_above_15": int((roe >= 0.15).sum()), "roe_years": len(roe),
         "op_margin_avg": float(op_margin.mean()) if len(op_margin) else float("nan"),
@@ -118,15 +147,18 @@ def metrics(stmts: dict, price_fin: float, shares: float, sector: str = "") -> d
         "gross_margin_avg": float(gross_margin.mean()) if len(gross_margin) else float("nan"),
         "owner_earnings": float(owner.iloc[-1]) if len(owner) else float("nan"),
         "owner_earnings_avg3": float(owner.tail(3).mean()) if len(owner) else float("nan"),
-        "cash_conversion": float(ocf.tail(3).sum() / ni.tail(3).sum()) if len(ocf) and ni.tail(3).sum() > 0 else float("nan"),
-        "debt_years": debt / ni_last if ni_last and ni_last > 0 else float("nan"),
-        "interest_cover": ebit / abs(interest) if interest and interest == interest and abs(interest) > 0 and ebit == ebit else float("nan"),
-        "sector": sector, "shares": shares,
+        "cash_conversion": float(ocf.tail(3).sum() / ni.tail(3).sum()) if len(ocf) and ni.tail(3).sum() > 0 and not financial else float("nan"),
+        "debt_years": r_debt / ni_last if r_debt is not None and ni_last and ni_last > 0 else float("nan"),
+        "interest_cover": ebit / abs(interest) if not financial and interest and interest == interest and abs(interest) > 0 and ebit == ebit else float("nan"),
+        "sector": sector, "industry": industry, "shares": shares,
+        "data_flags": sanity.outlier_flags(pe, div_yield, pb),
     }
 
 
 def lynch_category(m: dict) -> tuple[str, str]:
     g, vol = m["earnings_growth"], m["earnings_volatility"]
+    if m.get("industry") in CYCLICAL_INDUSTRIES:
+        return "Cyclical", f"{m['industry']}: profits rise and fall with the economic cycle (Lynch's classic cyclical industry)"
     if m["loss_years"] and m["latest_is_profit"] and m["years"] >= 3:
         return "Turnaround", f"losses in {m['loss_years']} of the last {m['years']} years, profitable now"
     if m["pb"] == m["pb"] and m["pb"] < 1.0:
@@ -170,8 +202,23 @@ def lynch_checks(m: dict, category: str) -> list[Check]:
         out.append(Check("Dividend for a slow grower", _fmt(dy), "≥ 3%", None if dy != dy else dy >= 0.03,
                          "Lynch owned slow growers only for their dividends."))
     if category == "Cyclical":
-        out.append(Check("Cyclical P/E", _fmt(pe, "x1"), "a LOW P/E can mean the cycle has peaked", None,
-                         "For cyclicals Lynch warned the P/E is lowest at the top of the cycle: judge where the industry is."))
+        chg, vs_peak, mch = m.get("ni_change", float("nan")), m.get("ni_vs_peak", float("nan")), m.get("margin_change", float("nan"))
+        falling = chg == chg and chg < 0
+        out.append(Check("Earnings direction", f"{_fmt(chg)} last year; {_fmt(vs_peak)} of the 5-year peak" if chg == chg else "n/a",
+                         "recovering from a trough, not falling from a peak", None if chg != chg else chg > 0,
+                         "Lynch bought cyclicals when earnings were depressed and starting to recover, and sold as they peaked."))
+        out.append(Check("Margin direction", f"{_fmt(m.get('op_margin_last'))} vs {_fmt(m.get('op_margin_last', float('nan')) - mch)} "
+                         "average of the 3 years before" if mch == mch else "n/a", "margins stable or widening",
+                         None if mch != mch else mch >= 0, "Shrinking margins on a cyclical are the cycle turning down."))
+        ttm = m.get("ttm_net_income", float("nan"))
+        ttm_falling = ttm == ttm and m["net_income"] == m["net_income"] and ttm < m["net_income"] * 0.8
+        trap = pe == pe and pe < 10 and (falling or ttm_falling)
+        pe_txt = _fmt(pe, "x1") + (f" last full year; {_fmt(m['pe_ttm'], 'x1')} on the last 12 months" if m.get("pe_ttm") == m.get("pe_ttm")
+                                   else " last full year; loss-making over the last 12 months" if ttm == ttm and ttm <= 0 else "")
+        out.append(Check("Cyclical P/E", pe_txt, "a LOW P/E with falling earnings is a warning, not a bargain",
+                         False if trap else None,
+                         "For cyclicals Lynch warned the P/E is lowest at the top of the cycle, just before earnings fall: "
+                         + ("that pattern fits here." if trap else "judge where the industry is in its cycle.")))
     return out
 
 
@@ -239,11 +286,15 @@ def retained_earnings_test(stmts: dict, price_now: float, price_then: float, sha
 
 
 def evaluate(stmts: dict, price_fin: float, shares: float, sector: str, bond_yield: float, risk_premium: float = 0.03,
-             growth_cap: float = 0.10, margin_of_safety: float = 0.25, price_then: float | None = None, years_then: int = 5) -> LensResult:
-    m = metrics(stmts, price_fin, shares, sector)
+             growth_cap: float = 0.10, margin_of_safety: float = 0.25, price_then: float | None = None, years_then: int = 5,
+             industry: str = "", symbol: str = "", dividend_yield: float = float("nan"),
+             ttm_net_income: float = float("nan")) -> LensResult:
+    m = metrics(stmts, price_fin, shares, sector, industry, symbol, dividend_yield, ttm_net_income)
     cat, why = lynch_category(m)
     rt = retained_earnings_test(stmts, price_fin, price_then, shares, years_then) if price_then else None
-    res = LensResult(m, cat, why, lynch_checks(m, cat), buffett_checks(m, bond_yield, rt))
+    res = LensResult(m, cat, why, lynch_checks(m, cat), buffett_checks(m, bond_yield, rt), data_flags=list(m["data_flags"]))
+    if m["debt_note"]:
+        res.notes.append(m["debt_note"])
     g = m["earnings_growth"]
     g_used = float(np.clip(g if g == g else 0.03, 0.0, growth_cap))
     disc = (bond_yield if bond_yield == bond_yield else 0.04) + risk_premium
@@ -254,8 +305,8 @@ def evaluate(stmts: dict, price_fin: float, shares: float, sector: str, bond_yie
     if m["years"] < 5:
         res.notes.append(f"Only {m['years']} years of statements: Buffett looked at 10 years. US companies get ~15 years from SEC filings; "
                          "others can add older years from annual-report PDFs.")
-    if sector == "Financial Services":
-        res.notes.append("Banks and insurers: margins, debt and owner earnings don't mean the same thing; lean on ROE, P/B and the $1 test.")
+    if m["debt_basis"] == "financial":
+        res.notes.append("Banks and insurers: margins and owner earnings don't mean the same thing either; lean on ROE, P/B and the $1 test.")
     return res
 
 
@@ -284,7 +335,9 @@ def for_symbol(symbol: str, risk_premium: float = 0.03, growth_cap: float = 0.10
             price_then = float(before.iloc[-1]) * p2f  # at today's FX rate
     except Exception:
         pass
-    res = evaluate(f.statements, price_fin, f.shares, f.sector, bond, risk_premium, growth_cap, margin_of_safety, price_then, years)
+    res = evaluate(f.statements, price_fin, f.shares, f.sector, bond, risk_premium, growth_cap, margin_of_safety, price_then, years,
+                   industry=f.industry, symbol=symbol, dividend_yield=getattr(f, "dividend_yield", float("nan")),
+                   ttm_net_income=getattr(f, "ttm_net_income", float("nan")))
     if price_then:
         res.notes.append(f"$1 test: share price {years} years ago vs now, against earnings retained per share over the same {years} "
                          "years (today's share count, today's exchange rate).")

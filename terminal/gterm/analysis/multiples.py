@@ -84,6 +84,18 @@ REGIONS = ("US", "Europe", "South Africa", "Emerging")
 MIN_PEERS = 4
 
 
+# industries whose economics differ too much from the rest of their sector to share its peers (a car maker isn't a luxury brand)
+INDUSTRY_PEERS = {
+    "Auto Manufacturers": {"US": ["GM", "F", "TSLA", "TM", "HMC", "STLA"],
+                           "Europe": ["VOW3.DE", "BMW.DE", "MBG.DE", "P911.DE", "STLAM.MI", "RNO.PA", "VOLCAR-B.ST"],
+                           "Emerging": ["1211.HK", "MARUTI.NS", "M&M.NS", "TATAMOTORS.NS", "005380.KS", "000270.KS", "2333.HK"]},
+    "Auto Parts": {"US": ["APTV", "BWA", "LEA", "MGA", "GT"],
+                   "Europe": ["CON.DE", "ML.PA", "FRVIA.PA", "AUTO.L", "SHA0.DE"]},
+    "Farm & Heavy Construction Machinery": {"US": ["DE", "CAT", "CNH", "AGCO", "PCAR", "OSK"],
+                                            "Europe": ["DTG.DE", "8TRA.DE", "VOLV-B.ST", "SAND.ST", "KGX.DE", "EPI-A.ST"]},
+}
+
+
 def region_of(country: str, symbol: str = "") -> str:
     """JSE listings count as South Africa even when the company is domiciled elsewhere (Anglo American, BHP-style dual listings)."""
     from .country import is_emerging
@@ -95,10 +107,10 @@ def region_of(country: str, symbol: str = "") -> str:
     return "Europe" if country in EUROPE else "US"
 
 
-def default_peers(symbol: str, sector: str, country: str, n: int = 7) -> list[str]:
+def default_peers(symbol: str, sector: str, country: str, n: int = 7, industry: str = "") -> list[str]:
     region = region_of(country, symbol)
     groups = DEFAULT_PEERS.get(sector, {})
-    peers = list(groups.get(region, []))
+    peers = list(INDUSTRY_PEERS.get(industry, {}).get(region if region != "South Africa" else "Emerging", [])) or list(groups.get(region, []))
     if region == "South Africa" and len([p for p in peers if p.upper() != symbol.upper()]) < MIN_PEERS:
         peers += groups.get("Emerging", [])  # thin JSE sector: add emerging-market peers
     seen, out = set(), []
@@ -117,9 +129,15 @@ def peer_table(target: KeyStats, peers: list[KeyStats]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def implied_prices(target: KeyStats, peers: list[KeyStats], price: float) -> pd.DataFrame:
+def implied_prices(target: KeyStats, peers: list[KeyStats], price: float, skip_ev: bool = False) -> pd.DataFrame:
+    """skip_ev: leave out EV multiples (companies with a finance arm: their EV includes the loan book's debt)."""
     rows = []
     for m, label in MULTIPLES.items():
+        if skip_ev and m not in EQUITY_MULTIPLES:
+            rows.append({"Multiple": label, "Company": getattr(target, m), "Peer median": np.nan, "Peers used": 0,
+                         "Premium / (discount) to peers": np.nan, "Implied price": np.nan,
+                         "Note": "not used: EV includes the finance arm's debt"})
+            continue
         vals = [getattr(p, m) for p in peers if getattr(p, m)]
         med = float(np.median(vals)) if vals else np.nan
         own = getattr(target, m)

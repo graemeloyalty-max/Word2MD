@@ -483,6 +483,26 @@ pass/fail, and why it matters (`gterm/analysis/lenses.py`).
   10 years then 2.5%, discounted at the bond yield + a premium (default 3%), with a margin of safety (default 25%). All editable.
 - **AI tool:** `investor_lens(symbol)` (chat, Fundamentals agent, Claude via MCP). Research, not investment advice.
 
+## Data checks: share classes, group accounts, outliers, finance arms
+Four safeguards so a data quirk can't masquerade as a bargain (`gterm/data/share_classes.py`, `gterm/analysis/sanity.py`):
+1. **Every share class.** Market value = shares × price summed over every class: VW ordinary + preference, Roche bearer + non-voting,
+   Henkel, Schindler, Lindt, Sartorius, Fuchs, Sixt, Drägerwerk, Petrobras, Itaú, Bradesco, Gerdau; unlisted classes (Porsche AG,
+   Porsche SE ordinary shares) at the listed price. Others use Yahoo's all-class share count (Alphabet, Berkshire). Per-share
+   figures everywhere (P/E, yield, DCF value, owner-earnings value) use the all-class count in units of the ticker you asked for.
+   VW: 206m preference shares only → 502m shares, market cap €13bn → €32bn, P/E 2.0x → 4.8x.
+2. **Group accounts only.** Yahoo, SEC and CVM statements are consolidated (CVM: individual only where a company has no
+   subsidiaries); ESEF filings skip facts tagged as the parent's separate accounts; the PDF extractor asks for the group figures.
+3. **Outlier flags.** P/E below 3, dividend yield above 15% or P/B below 0.1 triggers a "check the data" warning on Investor Lens
+   and Equity Research, a 🚩 column (and a hide option) in the EU screener, and a `data_checks` field for the AI.
+4. **Debt by business type.** Banks and insurers: no debt/equity, net cash, debt-years, interest cover or cash conversion.
+   Car and machinery makers with a finance arm (group debt ≥25% of assets): debt tests and the DCF's debt bridge use the
+   *industrial* net cash you enter from the annual report (Investor Lens page), otherwise n/a; EV multiples are left out of the
+   peer comparison and car makers are compared with car makers. Dividend yield = dividend per share ÷ price (cash dividends ÷
+   market cap also counts payouts to subsidiaries' minority holders).
+- Lynch: car makers, steel, chemicals, airlines, mining, oil, shipping… are **cyclicals** by industry (checked before "asset play"),
+  with tests for earnings direction, margin direction, and the trap: a low P/E with falling earnings. The P/E is shown on the
+  last full year and the last 12 months (VW: 4.8x vs 29.9x after a Q3 2026 loss).
+
 ## Company names instead of tickers
 Every single-company box (Quotes, Equity Research, Investor Lens, Ownership, News, Volatility, Watchlists, Annual Report PDF) accepts
 a ticker **or a company name**. A name ("shoprite", "novo nordisk", "nestle") shows matches to pick from, main listing first:

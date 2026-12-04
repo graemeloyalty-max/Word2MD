@@ -752,3 +752,20 @@ You asked "what is the emerging market condition in South Africa currently like?
 - Bug caught in the first run: the $1 test counted buybacks as payouts and mixed a 5-year price window with 4 years of earnings
   (Apple showed $109.80 per $1). Now per share, retained = net income − dividends, same window for price and earnings ($7.71).
 - Tests: 255 passing (categories, PEG and Buffett numbers, owner-earnings value, $1 test, end-to-end).
+
+---
+
+## Data checks: share classes, group accounts, outliers, finance-arm debt (4 Dec 2026)
+- Trigger: VW looked absurdly cheap (P/E 2.0x, yield 34%, P/B 0.07) because Yahoo's share count for VOW3 is the 206m preference
+  shares only. Fixed centrally in the Yahoo adapter (`share_classes.total_shares`), so every page and AI tool gets it:
+  VW 502m shares, €32.1bn, P/E 4.8x, yield 8.0%, P/B 0.17. Roche (RO + ROP) €327bn; Porsche AG 911m shares; Alphabet 12.3bn.
+- Group vs parent-only: verified Yahoo/SEC/CVM are consolidated; ESEF parser now prefers facts tagged consolidated and skips facts
+  tagged as separate (parent) accounts.
+- Outlier flags (P/E < 3, yield > 15%, P/B < 0.1): Investor Lens, Equity Research summary, EU screener (18 of 927 flagged: mostly
+  investment trusts whose "profit" is revaluation gains, Vistry P/B 0.07, Stellantis/Banca Ifis yields).
+- Finance arms: debt tests, quality leverage, DCF debt bridge and EV multiples excluded for car/machinery makers unless the
+  industrial net cash is entered; banks/insurers have no debt ratios. Car makers now get car-maker peers (VW's peer value had been
+  +796% against LVMH/Hermès/Adidas; now +8% against BMW, Mercedes, Porsche, Stellantis, Renault, Volvo Cars).
+- Lynch: industry-based cyclicals; earnings/margin direction; "low P/E on falling earnings" warning; trailing-12-month P/E shown.
+  VW: Cyclical, earnings −38% and margin 3.4% vs 7.1%, P/E 4.8x (2025) vs 29.9x (last 12 months).
+- Caches bumped (fund3 / fund_edgar2). Tests: 272 passing (new tests/test_sanity.py).
