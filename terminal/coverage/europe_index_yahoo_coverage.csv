@@ -1,0 +1,8 @@
+index,country,suffix,company,listed_ticker,isin,yahoo_symbol,matched_by,yahoo_name,years,filled,covered,reason
+DAX,Germany,.DE,Adidas,ADS.DE,,ADS.DE,listed ticker,adidas AG,4,0.866,True,
+DAX,Germany,.DE,Airbus,AIR.PA,,AIR-PA.DE,listed ticker,,0,0.0,False,no statements on Yahoo
+DAX,Germany,.DE,Allianz,ALV.DE,,ALV.DE,listed ticker,Allianz SE,4,0.875,True,
+DAX,Germany,.DE,BASF,BAS.DE,,BAS.DE,listed ticker,BASF SE,4,0.851,True,
+DAX,Germany,.DE,Bayer,BAYN.DE,,BAYN.DE,listed ticker,Bayer Aktiengesellschaft,4,0.934,True,
+DAX,Germany,.DE,Beiersdorf,BEI.DE,,BEI.DE,listed ticker,Beiersdorf Aktiengesellschaft,4,0.866,True,
+DAX,Germany,.DE,BMW,BMW.DE,,BMW.DE,listed ticker,Bayerische Motoren Werke Aktiengesellschaft,4,0.873,True,
