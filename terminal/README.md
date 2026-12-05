@@ -483,6 +483,22 @@ pass/fail, and why it matters (`gterm/analysis/lenses.py`).
   10 years then 2.5%, discounted at the bond yield + a premium (default 3%), with a margin of safety (default 25%). All editable.
 - **AI tool:** `investor_lens(symbol)` (chat, Fundamentals agent, Claude via MCP). Research, not investment advice.
 
+## European filings: SEC 20-F, ESEF, uploaded reports (page 31)
+More official statements for UK, German, Swiss, Dutch, French and other European companies, on top of Yahoo's ~4 years:
+- **SEC 20-F filings** (`gterm/data/sec_foreign.py`): European companies listed in New York file full IFRS accounts with the SEC
+  every year, giving 2015–2025 (11 years) for SAP, Shell, Unilever, Philips, GSK, TotalEnergies, HSBC, Novartis, AstraZeneca, BP,
+  Novo Nordisk (2019+), Deutsche Bank, ING, Barclays, Lloyds, National Grid, Rio Tinto, Stellantis, Alcon and others. Matched by
+  company name; added automatically (Settings toggle; needs the SEC contact). Not covered: US-GAAP filers (ASML, ABB) and
+  companies that left the US market (Siemens, Bayer, Nestlé, Roche, LVMH).
+- **ESEF via filings.xbrl.org** (already in use): EU and UK companies, ~6 years; not Germany, Switzerland or Norway.
+- **Upload official ESEF reports** (`gterm/data/ixbrl_report.py`, page 31): download a company's ESEF `.zip` or `.xhtml` from its
+  investor-relations page (Germany: also unternehmensregister.de) and upload it. Figures are read exactly from the IFRS tags (sign,
+  scale, German/English number formats), group figures only (parent-only and segment figures skipped); 2 years per report.
+- **Swiss and Norwegian companies** don't publish ESEF files: use the Annual Report PDF page (unless they file with the SEC, like
+  Novartis and Alcon).
+- All sources are spliced onto Yahoo with the same safeguards (same currency; a line is extended back only if it agrees within
+  10% in a shared year). Page 31 shows, for any company, which sources are used and how many years each adds.
+
 ## Claude answers: number check, data-only switch, labelling
 Three safeguards on the 🟠 Claude tab (and `ask_claude` over MCP), so you can see where every figure came from
 (`gterm/ai/fact_check.py`, `gterm/ai/claude_code.py`):
