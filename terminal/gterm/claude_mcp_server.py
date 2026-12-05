@@ -16,18 +16,23 @@ from mcp.server.mcpserver import MCPServer  # noqa: E402
 from gterm.ai import claude_code  # noqa: E402
 
 
-def ask_claude(question: str) -> dict:
+def ask_claude(question: str, data_only: bool = False) -> dict:
     """Ask Claude to research a question with the terminal's tools (quotes, statements, DCF, peers, macro, filings, news).
-    Use for complex, multi-step research; takes about 30 s to a few minutes. Returns a cited answer."""
+    Use for complex, multi-step research; takes about 30 s to a few minutes. Returns a cited answer with a number check
+    (every figure looked up in the tool results; ⚠ = not found). data_only=true switches the news tool off."""
+    from gterm.ai import fact_check
+
     try:
-        r = claude_code.research(question)
+        r = claude_code.research(question, data_only=data_only)
     except claude_code.ClaudeCodeError as exc:
         return {"error": str(exc)}
     try:
         saved = claude_code.save_report(question, r, via="ask_claude (MCP)").name
     except OSError:
         saved = None
-    return {"answer": r.answer, "seconds": r.seconds, "turns": r.turns, "saved_report": saved,
+    chk = r.check if r.check is not None else fact_check.check(r.answer, r.steps, question)
+    return {"answer": fact_check.annotate(r.answer, chk), "number_check": chk.summary(),
+            "unverified_figures": [f.context for f in chk.missing], "seconds": r.seconds, "turns": r.turns, "saved_report": saved,
             "source": "Claude via Claude Code (your subscription), using the terminal's tools"}
 
 
