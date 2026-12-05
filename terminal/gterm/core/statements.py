@@ -114,9 +114,11 @@ def normalise(income: pd.DataFrame, balance: pd.DataFrame, cashflow: pd.DataFram
             notes.append("Interest received was in investing cash flow (IFRS option): moved to operating cash flow.")
         cf.loc["operating_cash_flow"] = cfo
 
-        capex = -cf.loc["capex_ppe"].abs() if "capex_ppe" in cf.index else pd.Series(0.0, index=cf.columns)
+        # a year with no capex reported stays blank (not 0), so free cash flow isn't silently overstated as all of operating cash
+        capex = -cf.loc["capex_ppe"].abs() if "capex_ppe" in cf.index else pd.Series(float("nan"), index=cf.columns)
         if "purchase_intangibles" in cf.index and cf.loc["purchase_intangibles"].notna().any():
-            capex = capex - cf.loc["purchase_intangibles"].abs().fillna(0)
+            intang = cf.loc["purchase_intangibles"].abs()
+            capex = (capex.fillna(0) - intang.fillna(0)).where(capex.notna() | intang.notna())
             notes.append("Purchases of intangibles (e.g. capitalised development costs) counted as capex.")
         cf.loc["capex"] = capex
         cf.loc["free_cash_flow"] = cfo + capex

@@ -103,7 +103,7 @@ def _edgar_fundamentals(symbol: str, src: str, ua: str, use_cache: bool) -> Fund
 
 
 def _yahoo_fundamentals(symbol: str, src: str, use_cache: bool) -> Fundamentals:
-    key = f"fund4|{src}|{symbol}"  # v4: + SEC 20-F for non-US companies (Dec 2026)
+    key = f"fund5|{src}|{symbol}"  # v4: + SEC 20-F for non-US companies (Dec 2026)
     f = cache.get(key, FUNDAMENTALS_TTL_S) if use_cache else None
     if f is None:
         f = get_source(src).get_fundamentals(symbol)

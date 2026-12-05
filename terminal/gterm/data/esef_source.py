@@ -61,7 +61,8 @@ IFRS = {
     "Goodwill And Other Intangible Assets": ("instant", ["IntangibleAssetsAndGoodwill"], ""),
     "Operating Cash Flow": ("flow", ["CashFlowsFromUsedInOperatingActivities"], ""),
     "Capital Expenditure": ("flow", ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
-                                     "PurchaseOfPropertyPlantAndEquipment"], "-"),
+                                     "PurchaseOfPropertyPlantAndEquipment",
+                                     "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"], "-"),
     "Purchase Of Intangibles": ("flow", ["PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"], "-"),
     "Interest Paid Cff": ("flow", ["InterestPaidClassifiedAsFinancingActivities"], "-"),
     "Interest Received Cfi": ("flow", ["InterestReceivedClassifiedAsInvestingActivities"], "+"),
@@ -298,7 +299,7 @@ def facts_to_statements(facts: dict, what: str = "ESEF reports") -> tuple[dict, 
 
 def statements(lei: str, max_reports: int = 3) -> tuple[dict, list, dict]:
     """Normalised statements from up to `max_reports` ESEF reports. Returns (stmts, notes, info)."""
-    key = f"esef|stmts3|{lei}|{max_reports}"  # v3: more revenue / profit concepts
+    key = f"esef|stmts4|{lei}|{max_reports}"  # v4: more revenue / profit / capex concepts; no capex = blank
     if (hit := cache.get(key, 30 * 86400)) is not None:
         return hit
     reports = pick_reports(filings(lei), max_reports)

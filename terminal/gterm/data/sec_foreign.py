@@ -100,7 +100,7 @@ def ifrs_facts(companyfacts: dict) -> tuple[dict, str]:
 def statements(company_name: str, user_agent: str) -> tuple[dict, list, dict]:
     """Normalised statements from a company's SEC 20-F filings. Returns (stmts, notes, info)."""
     cik, ticker, title, score = find_filer(company_name, user_agent)
-    key = f"secf|stmts1|{cik}"
+    key = f"secf|stmts2|{cik}"
     if (hit := cache.get(key, 7 * 86400)) is not None:
         return hit
     cf = cache.get(f"secf|facts|{cik}", 86400)
