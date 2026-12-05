@@ -784,3 +784,18 @@ You asked "what is the emerging market condition in South Africa currently like?
 - `ask_claude` (MCP) gains `data_only` and returns the annotated answer, the number-check summary and unverified figures.
 - Tests: 279 passing (new tests/test_fact_check.py). A live Claude run wasn't made from the sandbox (it would use sandbox
   credentials); your first question in the app is the end-to-end test.
+
+---
+
+## European filings: SEC 20-F (IFRS), ESEF report upload, filings page (5 Dec 2026)
+- `gterm/data/sec_foreign.py`: non-US companies' 20-F IFRS facts from SEC companyfacts (annual forms only, latest filing wins,
+  fiscal year-ends only), matched to the Yahoo company by name, mapped with the ESEF concept table (now shared via
+  `esef_source.facts_to_statements`). Live: SAP, Shell, Unilever, Philips, GSK, Deutsche Bank, TotalEnergies, HSBC, AstraZeneca,
+  BP 2015–2025 (11 years); Novartis 2016–2025; Novo Nordisk 2019–2025. Siemens, Nestlé (not SEC filers) and ASML (US GAAP) unchanged.
+- `gterm/data/ixbrl_report.py` + page 31: upload an ESEF .zip/.xhtml; inline-XBRL parsed with lxml (contexts, units, scale,
+  sign, num-dot/comma-decimal, fixed-zero), group annual facts only; saved per ticker and merged in `registry.fundamentals`.
+- Fixes found in the live check: Novartis revenue tag (RevenueFromSaleOfGoods), Deutsche Bank profit tag, the combined
+  PP&E/intangibles capex tag (SAP, BP); a year with no capex reported is now blank instead of 0 (Shell's SEC data had made free
+  cash flow equal operating cash flow; the 10% safeguard had kept it out, but an SEC-only company would have shown it).
+- Safeguard at work: lines whose definitions differ (cash vs cash + short-term investments, SAP's narrower capex tag) are not
+  spliced onto older years. Caches bumped (fund5, esef stmts4, secf stmts2). Tests: 284 passing (tests/test_foreign_filings.py).

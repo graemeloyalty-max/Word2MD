@@ -32,7 +32,7 @@ API_KEYS = {
     "EVDS_API_KEY": ("Turkey bond yield (central bank EVDS, free key)", "Phase 9"),
 }
 
-DEFAULTS = {"base_currency": "USD", "data_source": "auto", "sec_user_agent": "", "us_statements": "auto", "eu_filings": True, "br_filings": True, "yield_overrides": {}, "industrial_net_cash": {},
+DEFAULTS = {"base_currency": "USD", "data_source": "auto", "sec_user_agent": "", "us_statements": "auto", "eu_filings": True, "br_filings": True, "sec_foreign": True, "yield_overrides": {}, "industrial_net_cash": {},
             "dashboard_widgets": ["Market snapshot", "Portfolio", "Watchlist", "Key rates", "Headlines"],
             "ai_provider": "Google AI Studio (Gemini)", "ai_models": {}}
 

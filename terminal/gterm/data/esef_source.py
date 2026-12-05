@@ -39,7 +39,7 @@ SCOPE_AXIS = "ifrs-full:ConsolidatedAndSeparateFinancialStatementsAxis"
 
 # Yahoo-style label -> (kind, [ifrs-full concepts in priority order], sign)  sign "-" = store as a negative outflow
 IFRS = {
-    "Total Revenue": ("flow", ["Revenue", "RevenueFromContractsWithCustomers"], ""),
+    "Total Revenue": ("flow", ["Revenue", "RevenueFromContractsWithCustomers", "RevenueFromSaleOfGoods"], ""),
     "Gross Profit": ("flow", ["GrossProfit"], ""),
     "Operating Income": ("flow", ["ProfitLossFromOperatingActivities"], ""),
     "Reconciled Depreciation": ("flow", ["DepreciationAndAmortisationExpense",
@@ -47,7 +47,8 @@ IFRS = {
     "Interest Expense": ("flow", ["InterestExpense", "FinanceCosts"], ""),
     "Pretax Income": ("flow", ["ProfitLossBeforeTax"], ""),
     "Tax Provision": ("flow", ["IncomeTaxExpenseContinuingOperations"], ""),
-    "Net Income Common Stockholders": ("flow", ["ProfitLossAttributableToOwnersOfParent", "ProfitLoss"], ""),
+    "Net Income Common Stockholders": ("flow", ["ProfitLossAttributableToOwnersOfParent",
+                                                "ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity", "ProfitLoss"], ""),
     "Diluted EPS": ("flow", ["DilutedEarningsLossPerShare"], ""),
     "Total Assets": ("instant", ["Assets"], ""),
     "Total Liabilities Net Minority Interest": ("instant", ["Liabilities"], ""),
@@ -60,7 +61,8 @@ IFRS = {
     "Goodwill And Other Intangible Assets": ("instant", ["IntangibleAssetsAndGoodwill"], ""),
     "Operating Cash Flow": ("flow", ["CashFlowsFromUsedInOperatingActivities"], ""),
     "Capital Expenditure": ("flow", ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
-                                     "PurchaseOfPropertyPlantAndEquipment"], "-"),
+                                     "PurchaseOfPropertyPlantAndEquipment",
+                                     "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"], "-"),
     "Purchase Of Intangibles": ("flow", ["PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"], "-"),
     "Interest Paid Cff": ("flow", ["InterestPaidClassifiedAsFinancingActivities"], "-"),
     "Interest Received Cfi": ("flow", ["InterestReceivedClassifiedAsInvestingActivities"], "+"),
@@ -249,28 +251,14 @@ def parse_report(doc: dict) -> tuple[dict[tuple[str, pd.Timestamp], float], set]
     return out, ccys
 
 
-def statements(lei: str, max_reports: int = 3) -> tuple[dict, list, dict]:
-    """Normalised statements from up to `max_reports` ESEF reports. Returns (stmts, notes, info)."""
+def facts_to_statements(facts: dict, what: str = "ESEF reports") -> tuple[dict, list, pd.DatetimeIndex]:
+    """{(ifrs-full concept, period end): value} -> normalised statements (Yahoo-style lines), notes, year-ends.
+    Shared by ESEF (filings.xbrl.org), SEC 20-F IFRS filings and uploaded iXBRL reports."""
     from ..core.statements import normalise
 
-    key = f"esef|stmts2|{lei}|{max_reports}"  # v2: annual reports only
-    if (hit := cache.get(key, 30 * 86400)) is not None:
-        return hit
-    reports = pick_reports(filings(lei), max_reports)
-    if not reports:
-        raise DataSourceError("No ESEF annual reports on filings.xbrl.org for this company.")
-    facts, ccys, used = {}, set(), []
-    for rep in reversed(reports):  # oldest first, so newer reports overwrite restated figures
-        doc = json.loads(_get(BASE + rep["json_url"], 0, raw=True))
-        f, c = parse_report(doc)
-        facts.update(f)
-        ccys |= c
-        used.append(rep["period_end"])
-    if len(ccys) > 1:
-        raise DataSourceError(f"ESEF reports use several currencies ({', '.join(sorted(ccys))}); not combined.")
     ends = sorted({e for (c, e) in facts if c in ("Assets", "ProfitLoss", "Revenue", "CashFlowsFromUsedInOperatingActivities")})
     if not ends:
-        raise DataSourceError("The ESEF reports have no standard IFRS totals.")
+        raise DataSourceError(f"The {what} have no standard IFRS totals.")
     cols = pd.DatetimeIndex(ends)
 
     def line(concepts):
@@ -306,6 +294,27 @@ def statements(lei: str, max_reports: int = 3) -> tuple[dict, list, dict]:
     stmts, notes = normalise(table.reindex([l for l in table.index if l in INCOME]),
                              table.reindex([l for l in table.index if l not in INCOME and l not in CASHFLOW]),
                              table.reindex([l for l in table.index if l in CASHFLOW]))
+    return stmts, notes, cols
+
+
+def statements(lei: str, max_reports: int = 3) -> tuple[dict, list, dict]:
+    """Normalised statements from up to `max_reports` ESEF reports. Returns (stmts, notes, info)."""
+    key = f"esef|stmts4|{lei}|{max_reports}"  # v4: more revenue / profit / capex concepts; no capex = blank
+    if (hit := cache.get(key, 30 * 86400)) is not None:
+        return hit
+    reports = pick_reports(filings(lei), max_reports)
+    if not reports:
+        raise DataSourceError("No ESEF annual reports on filings.xbrl.org for this company.")
+    facts, ccys, used = {}, set(), []
+    for rep in reversed(reports):  # oldest first, so newer reports overwrite restated figures
+        doc = json.loads(_get(BASE + rep["json_url"], 0, raw=True))
+        f, c = parse_report(doc)
+        facts.update(f)
+        ccys |= c
+        used.append(rep["period_end"])
+    if len(ccys) > 1:
+        raise DataSourceError(f"ESEF reports use several currencies ({', '.join(sorted(ccys))}); not combined.")
+    stmts, notes, cols = facts_to_statements(facts)
     info = {"years": (cols.min().year, cols.max().year), "reports": used, "currency": next(iter(ccys), "")}
     res = (stmts, notes, info)
     cache.put(key, res)

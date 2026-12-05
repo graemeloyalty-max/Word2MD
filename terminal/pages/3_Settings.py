@@ -37,12 +37,16 @@ us_mode = c4.selectbox(
 eu = st.toggle("European companies: add official ESEF annual reports (filings.xbrl.org)", settings.get("eu_filings", True),
                help="Adds older years and fills gaps in Yahoo's statements for EU/UK-listed companies (not Germany, Switzerland "
                     "or Norway). First load of a company downloads 2-3 reports (~5 s), then it's cached for 30 days.")
+secf = st.toggle("Non-US companies listed in New York: add their SEC 20-F annual reports (IFRS, ~11 years)",
+                 settings.get("sec_foreign", True),
+                 help="SAP, Novartis, Unilever, Shell, BP, AstraZeneca, GSK, Novo Nordisk, Philips, ING, HSBC… file full IFRS accounts "
+                      "with the SEC every year: 2015 onwards instead of Yahoo's ~4 years. Needs the SEC contact above.")
 br = st.toggle("Brazilian companies: add official CVM statements (dados.cvm.gov.br)", settings.get("br_filings", True),
                help="10 years of audited statements in reais for .SA tickers. The first Brazilian company downloads 5 yearly files "
                     "(~60 MB, about a minute); after that every Brazilian company loads instantly (cached 30 days).")
 if st.button("Save preferences", type="primary"):
     config.save_settings({"base_currency": base, "data_source": source, "sec_user_agent": sec_ua.strip(), "us_statements": us_mode,
-                          "eu_filings": eu, "br_filings": br})
+                          "eu_filings": eu, "br_filings": br, "sec_foreign": secf})
     registry._yfinance_reachable.cache_clear()
     audit.log("settings.save", f"base={base}, source={source}")
     st.success("Saved.")
