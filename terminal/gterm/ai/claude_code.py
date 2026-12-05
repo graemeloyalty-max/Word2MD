@@ -8,6 +8,9 @@ one question and hands the answer back to another program. This module runs it f
 - It runs on your Claude subscription login. Any ANTHROPIC_API_KEY is removed from the environment for this call, otherwise
   Claude Code would bill that API key instead.
 - Usage counts against your plan's limits; a long question uses more.
+- Every answer gets an automatic **number check** (gterm/ai/fact_check.py): each figure is looked up in the tool results, and
+  any it can't find is marked ⚠. Claude is also told to label its own calculations "(calculated: …)" and background knowledge
+  "(background, not from your data)". "Data tools only" switches the news tool off for a question.
 
 Used by: the AI Research page (Claude tab) and the `claude-research` MCP server (gterm/claude_mcp_server.py).
 Requires Claude Code installed and logged in on the same machine (`claude`, then /login).
@@ -28,7 +31,17 @@ SERVER_NAME = "equity-terminal"
 SYSTEM = ("You are the research analyst for a personal global equity terminal. Use the equity-terminal tools for every figure; "
           "never invent numbers. Cite each figure's source and date from the tool result, e.g. [yfinance, 2026-12-04]. "
           "State the key assumptions behind any valuation. If a tool fails or data is missing, say so. Be concise and structured "
-          "(Markdown headings and short tables). End with: 'Research, not investment advice.'")
+          "(Markdown headings and short tables). End with: 'Research, not investment advice.'\n"
+          "Labelling rules (an automatic check compares every number you write with the tool results): "
+          "(1) Every figure must come from a tool result in this conversation; never state a number from memory as fact. "
+          "(2) If you derive a figure from tool numbers, write '(calculated: <formula>)' right after it, e.g. "
+          "'upside 12% (calculated: 71.73 / 64.00 - 1)'. "
+          "(3) Any statement from your own background knowledge rather than a tool (history, strategy, industry context, "
+          "events) must end with '(background, not from your data)'. "
+          "(4) Headlines from search_news are news, not data: never use them as the source of a financial figure.")
+DATA_ONLY_NOTE = ("News is switched off for this question (data tools only): answer from filings, statements, market data, "
+                  "screeners and macro tools. If they can't answer something, say so rather than guessing.")
+NEWS_TOOL = f"mcp__{SERVER_NAME}__search_news"
 
 
 class ClaudeCodeError(Exception):
@@ -42,6 +55,8 @@ class ClaudeAnswer:
     turns: int | None = None
     cost_usd: float | None = None  # what the same usage would cost on the API: informational on a subscription
     steps: list = field(default_factory=list)  # every tool call: {"agent", "tool", "args", "result"} (for the Sources table)
+    check: object = None  # fact_check.CheckResult: every figure in the answer looked up in the tool results
+    data_only: bool = False  # news tool switched off
     model: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
@@ -62,13 +77,15 @@ def mcp_config() -> dict:
     return {"mcpServers": {SERVER_NAME: {"command": sys.executable, "args": ["-m", "gterm.mcp_server"], "cwd": str(TERMINAL_DIR)}}}
 
 
-def build_command(question: str, claude: str, model: str | None = None) -> list[str]:
+def build_command(question: str, claude: str, model: str | None = None, data_only: bool = False) -> list[str]:
     cmd = [claude, "-p", question, "--output-format", "stream-json", "--verbose",  # step-by-step: records every tool call
            "--mcp-config", json.dumps(mcp_config()), "--strict-mcp-config",  # only the terminal's tools, nothing else configured
            "--tools", "",                                                     # no built-in tools: no files, no shell
            "--allowedTools", f"mcp__{SERVER_NAME}",                           # all research tools of the terminal's server
            "--permission-mode", "dontAsk",                                    # anything else is refused, never prompted
-           "--append-system-prompt", SYSTEM, "--no-session-persistence"]
+           "--append-system-prompt", SYSTEM + ("\n" + DATA_ONLY_NOTE if data_only else ""), "--no-session-persistence"]
+    if data_only:
+        cmd += ["--disallowedTools", NEWS_TOOL]  # a deny rule beats the allow rule above: the news tool is refused
     if model:
         cmd += ["--model", model]
     return cmd
@@ -134,7 +151,15 @@ def to_report(question: str, ans: "ClaudeAnswer", via: str = "AI Research → Cl
     """The research-team report format, so Claude's answers appear in AI Research → Reports with a Sources table."""
     from datetime import datetime, timezone
 
-    return {"question": question, "note": ans.answer, "steps": ans.steps, "kind": "claude", "via": via,
+    from . import fact_check
+
+    note = ans.answer
+    if ans.check is not None:
+        note = fact_check.annotate(ans.answer, ans.check) + "\n\n" + ans.check.to_markdown()
+    if ans.data_only:
+        via += " · data tools only (news off)"
+    return {"question": question, "note": note, "steps": ans.steps, "kind": "claude", "via": via,
+            "number_check": fact_check.to_dict(ans.check) if ans.check is not None else None,
             "usage": {"Claude": [ans.input_tokens, ans.output_tokens, "Claude Code (your subscription)", ans.model or "Claude"]},
             "created": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "plan": {}, "errors": {}}
 
@@ -145,8 +170,9 @@ def save_report(question: str, ans: "ClaudeAnswer", via: str = "AI Research → 
     return reports.save(to_report(question, ans, via))
 
 
-def research(question: str, model: str | None = None, timeout: int = 600, runner=subprocess.run) -> ClaudeAnswer:
-    """Ask Claude (via Claude Code) a research question; it may call the terminal's tools several times before answering."""
+def research(question: str, model: str | None = None, timeout: int = 600, runner=subprocess.run, data_only: bool = False) -> ClaudeAnswer:
+    """Ask Claude (via Claude Code) a research question; it may call the terminal's tools several times before answering.
+    data_only: switch off the news tool. Every answer gets an automatic number check against the tool results (ans.check)."""
     if not question.strip():
         raise ClaudeCodeError("Ask a question first.")
     claude = find_claude()
@@ -155,7 +181,7 @@ def research(question: str, model: str | None = None, timeout: int = 600, runner
                               "'curl -fsSL https://claude.ai/install.sh | bash', then run 'claude' once and /login.")
     t0 = time.time()
     try:
-        proc = runner(build_command(question, claude, model), capture_output=True, text=True, timeout=timeout,
+        proc = runner(build_command(question, claude, model, data_only), capture_output=True, text=True, timeout=timeout,
                       cwd=str(TERMINAL_DIR), env=clean_env())
     except subprocess.TimeoutExpired as exc:
         raise ClaudeCodeError(f"Claude took longer than {timeout // 60} minutes; try a narrower question.") from exc
@@ -174,7 +200,11 @@ def research(question: str, model: str | None = None, timeout: int = 600, runner
         raise ClaudeCodeError(f"Claude Code error: {text[:300] or (proc.stderr or '')[:300]}")
     usage = data.get("usage") or {}
     models = list((data.get("modelUsage") or {}).keys())
-    return ClaudeAnswer(answer=text, seconds=round(time.time() - t0, 1), turns=data.get("num_turns"),
+    from . import fact_check
+
+    if data_only:  # belt and braces: if a news call slipped through, say so
+        steps = [dict(s, result={"error": "news tool switched off"}) if s.get("tool") == "search_news" else s for s in steps]
+    return ClaudeAnswer(answer=text, check=fact_check.check(text, steps, question), data_only=data_only, seconds=round(time.time() - t0, 1), turns=data.get("num_turns"),
                         cost_usd=data.get("total_cost_usd"), raw=data, steps=steps, model=models[0] if models else (model or ""),
                         input_tokens=int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
                         + int(usage.get("cache_creation_input_tokens") or 0),

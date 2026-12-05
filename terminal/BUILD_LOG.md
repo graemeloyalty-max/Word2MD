@@ -769,3 +769,18 @@ You asked "what is the emerging market condition in South Africa currently like?
 - Lynch: industry-based cyclicals; earnings/margin direction; "low P/E on falling earnings" warning; trailing-12-month P/E shown.
   VW: Cyclical, earnings −38% and margin 3.4% vs 7.1%, P/E 4.8x (2025) vs 29.9x (last 12 months).
 - Caches bumped (fund3 / fund_edgar2). Tests: 272 passing (new tests/test_sanity.py).
+
+---
+
+## Claude answers: number check, data-only switch, labelling (5 Dec 2026)
+- `gterm/ai/fact_check.py`: every figure in the answer is matched against the numbers in the tool results (rounding, bn/m/k,
+  %, x). Statuses: found (with tool), news-only, calculated, background, missing; ⚠/📰 inline; "Number check" section in reports.
+- Bugs caught while testing: the "12" in a tool's date (2026-12-04) matched "12%" → dates/times stripped from tool text; a trial
+  answer scored 16/16 though two figures were invented ("15%" matched the "≥ 15%" threshold text; "9.0 million" matched an
+  EV/EBITDA of 8.995) → rule/explanation fields ignored, scaled figures only match scaled values; Claude's "background" label
+  now applies to its sentence, not the whole line. Re-run: 14 found, 1 background, 2 invented figures flagged ⚠.
+- "Data tools only": `--disallowedTools mcp__equity-terminal__search_news` plus a prompt note; any news result is discarded.
+- System prompt: "(calculated: …)" and "(background, not from your data)" labels; headlines never a source of figures.
+- `ask_claude` (MCP) gains `data_only` and returns the annotated answer, the number-check summary and unverified figures.
+- Tests: 279 passing (new tests/test_fact_check.py). A live Claude run wasn't made from the sandbox (it would use sandbox
+  credentials); your first question in the app is the end-to-end test.

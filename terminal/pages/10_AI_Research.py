@@ -51,11 +51,14 @@ with t_claude:
                          "the risks.", height=100, key="claude_q")
         cm1, cm2 = st.columns([1, 3])
         model = cm1.selectbox("Model", ["default", "opus", "sonnet", "haiku"], help="'default' uses your Claude Code setting.")
+        data_only = cm1.toggle("Data tools only (no news headlines)", key="claude_data_only",
+                               help="Switches off the news tool for this question, so Claude answers only from filings, statements, "
+                                    "market data, screeners and macro tools. It can't be talked round: the tool is refused.")
         cm2.caption("Takes ~30 s to a few minutes (Claude may call several tools). Counts against your plan's usage limits.")
         if st.button("Ask Claude", type="primary", key="claude_go"):
             with st.spinner("Claude is researching with the terminal's tools…"):
                 try:
-                    r = claude_code.research(q, None if model == "default" else model)
+                    r = claude_code.research(q, None if model == "default" else model, data_only=data_only)
                     st.session_state["claude_last"] = (q, r)
                     st.session_state["last_saved"] = str(claude_code.save_report(q, r))
                     audit.log("ai.claude_code", q[:80])
@@ -63,8 +66,25 @@ with t_claude:
                     st.error(str(exc))
         if "claude_last" in st.session_state:
             q0, r = st.session_state["claude_last"]
-            st.markdown(f"**Q:** {q0}")
-            st.markdown(r.answer)
+            from gterm.ai import fact_check
+
+            st.markdown(f"**Q:** {q0}" + ("  ·  _data tools only (news off)_" if getattr(r, "data_only", False) else ""))
+            chk = getattr(r, "check", None)
+            if chk is not None and chk.figures:
+                (st.success if not (chk.missing or chk.count("news")) and chk.tool_calls else st.warning)(chk.summary())
+            st.markdown(fact_check.annotate(r.answer, chk) if chk is not None else r.answer)
+            if chk is not None and chk.figures:
+                with st.expander(f"🔎 Number check: every figure in the answer ({len(chk.figures)})"):
+                    st.dataframe([{"Figure": f.text, "Status": {"found": "✅ in your data", "news": "📰 headline only",
+                                                                 "calculated": "🧮 calculated (working shown)",
+                                                                 "background": "📚 labelled background",
+                                                                 "missing": "⚠ not in your data"}[f.status],
+                                   "Found in": f.tool, "Where in the answer": f.context} for f in chk.figures],
+                                 hide_index=True, use_container_width=True)
+                    st.caption("Each figure was looked up in the data the terminal's tools returned to Claude, allowing for rounding "
+                               "and units (32.1bn = 32,140,000,000; 8.0% = 0.0796). ✅ means the number is in that data; it "
+                               "doesn't prove it belongs to the right company or year, so the Sources table in Reports shows "
+                               "where each came from. ⚠ figures may be from Claude's memory or wrong: verify them.")
             meta = [f"{r.seconds:.0f} s"]
             if r.turns:
                 meta.append(f"{r.turns} steps")

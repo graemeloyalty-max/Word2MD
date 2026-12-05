@@ -483,6 +483,21 @@ pass/fail, and why it matters (`gterm/analysis/lenses.py`).
   10 years then 2.5%, discounted at the bond yield + a premium (default 3%), with a margin of safety (default 25%). All editable.
 - **AI tool:** `investor_lens(symbol)` (chat, Fundamentals agent, Claude via MCP). Research, not investment advice.
 
+## Claude answers: number check, data-only switch, labelling
+Three safeguards on the 🟠 Claude tab (and `ask_claude` over MCP), so you can see where every figure came from
+(`gterm/ai/fact_check.py`, `gterm/ai/claude_code.py`):
+1. **Automatic number check.** Every figure in Claude's answer is looked up in the data the terminal's tools returned, allowing
+   for rounding and units (€32.1bn = 32,140,000,000; 8.0% = 0.0796; 4.8x = 4.8167). Results: ✅ in your data (with the tool it
+   came from), 📰 only in news headlines, 🧮 calculated with the working shown, 📚 labelled background, ⚠ not in your data. ⚠ and
+   📰 are marked in the answer itself, and a "Number check" section is added to the saved report (Word/PDF/Markdown). Inputs inside
+   a calculation are checked too. Not checked: years, dates, counts up to 12, periods ("10-year"), numbers from your question.
+   Rule text in tool results ("ROE ≥ 15%") doesn't count as data. Limit: ✅ means the number is in the data Claude received,
+   not proof it's the right company or year (the "Found in" column and the Sources table show where).
+2. **"Data tools only (no news headlines)" switch.** The news tool is refused for that question (a Claude Code deny rule, so
+   Claude can't use it even if it tries); Claude answers from filings, statements, market data, screeners and macro tools.
+3. **Stricter labelling.** Claude must write "(calculated: formula)" after any figure it derives and "(background, not from your
+   data)" after anything from its own knowledge, and may never use a headline as the source of a financial figure.
+
 ## Data checks: share classes, group accounts, outliers, finance arms
 Four safeguards so a data quirk can't masquerade as a bargain (`gterm/data/share_classes.py`, `gterm/analysis/sanity.py`):
 1. **Every share class.** Market value = shares × price summed over every class: VW ordinary + preference, Roche bearer + non-voting,

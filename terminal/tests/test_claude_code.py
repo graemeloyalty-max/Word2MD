@@ -64,11 +64,11 @@ def test_research_success_and_errors(monkeypatch):
 def test_mcp_server_exposes_ask_claude(monkeypatch):
     from gterm import claude_mcp_server as srv
 
-    monkeypatch.setattr(cc, "research", lambda q: cc.ClaudeAnswer("answer", 1.0, 2))
+    monkeypatch.setattr(cc, "research", lambda q, **kw: cc.ClaudeAnswer("answer", 1.0, 2))
     monkeypatch.setattr(cc, "save_report", lambda q, a, via="": __import__("pathlib").Path("x.json"))
     out = srv.ask_claude("q")
     assert out["answer"] == "answer" and out["saved_report"] == "x.json"
-    monkeypatch.setattr(cc, "research", lambda q: (_ for _ in ()).throw(cc.ClaudeCodeError("not signed in")))
+    monkeypatch.setattr(cc, "research", lambda q, **kw: (_ for _ in ()).throw(cc.ClaudeCodeError("not signed in")))
     assert srv.ask_claude("q") == {"error": "not signed in"}
     assert srv.build() is not None
 
